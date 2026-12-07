@@ -2,6 +2,6 @@
 
 namespace DM::HUD
 {
-	// Liga o overlay das cargas de movimento (hook no Present do swap chain). Chamar em kDataLoaded.
+	// Enables the movement-charge overlay (hook on the swap chain's Present). Call on kDataLoaded.
 	void Install();
 }

@@ -1,20 +1,20 @@
 #pragma once
 
-// Árvore de perks do Deadlock Movement (DeadlockMovement.esp + Custom Skills Framework).
-// Os perks não têm efeito no ESP: a DLL checa se o jogador tem cada um e aplica o efeito.
+// Deadlock Movement perk tree (DeadlockMovement.esp + Custom Skills Framework).
+// The perks have no effect in the ESP: the DLL checks whether the player has each one and applies the effect.
 namespace DM::Perks
 {
-	void OnDataLoaded();               // acha os forms do ESP, registra o evento de conjuração
-	void OnGameLoaded();               // dá o poder ao jogador, loga os perks
-	void Update(RE::PlayerCharacter* a_player, float a_delta);  // thread principal, a cada frame
+	void OnDataLoaded();               // finds the ESP forms, registers the cast event
+	void OnGameLoaded();               // gives the power to the player, logs the perks
+	void Update(RE::PlayerCharacter* a_player, float a_delta);  // main thread, every frame
 
-	// lidos pela física (qualquer thread)
+	// read by the physics (any thread)
 	int   BonusCharges();      // Extra Stamina + Stamina Mastery I
 	float RegenMult();         // Stamina Mastery II
-	float SpeedMult();         // Stamina Mastery II (dash, pulo avançado, slide)
-	float IceBlend();          // Frost Surfer: 0..1 (quanto do bônus do gelo está ativo)
-	float SlideSpeedMult();    // Frost Surfer: slide em cima de campo de gelo
+	float SpeedMult();         // Stamina Mastery II (dash, advanced jump, slide)
+	float IceBlend();          // Frost Surfer: 0..1 (how much of the ice bonus is active)
+	float SlideSpeedMult();    // Frost Surfer: slide on an ice patch
 
-	void  OnAdvancedJump();    // física -> fila para a thread principal
-	float AnimDeltaMult(RE::PlayerCharacter* a_player);  // Kinetic Dash (thread principal)
+	void  OnAdvancedJump();    // physics -> queued for the main thread
+	float AnimDeltaMult(RE::PlayerCharacter* a_player);  // Kinetic Dash (main thread)
 }

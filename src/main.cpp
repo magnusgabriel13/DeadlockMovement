@@ -33,7 +33,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
 
-	SKSE::log::info("DeadlockMovement carregando...");
+	SKSE::log::info("DeadlockMovement loading...");
 	DM::GetSettings().Load("Data/SKSE/Plugins/DeadlockMovement.ini");
 
 	DM::Movement::Install();
@@ -43,6 +43,6 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 		messaging->RegisterListener(OnMessage);
 	}
 
-	SKSE::log::info("DeadlockMovement pronto.");
+	SKSE::log::info("DeadlockMovement ready.");
 	return true;
 }

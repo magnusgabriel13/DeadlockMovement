@@ -2,7 +2,7 @@
 
 #include "Settings.h"
 
-// Logs com o prefixo "[perks]" para conferir cada perk no DeadlockMovement.log.
+// Logs prefixed with "[perks]" to check each perk in DeadlockMovement.log.
 
 namespace DM::Perks
 {
@@ -26,16 +26,16 @@ namespace DM::Perks
 		std::atomic<float> g_speedMult{ 1.f };
 		std::atomic<int>   g_advJumps{ 0 };
 
-		// estado da thread principal
+		// main-thread state
 		float g_pollTimer{ 0.f };
 		int   g_lastMask{ -1 };
 		float g_kineticTimer{ 0.f };
 		bool  g_kineticLoggedUse{ false };
 		bool  g_ownedLogged{ false };
-		float g_surgeTimer{ 0.f };      // Arcane Surge ativo (s restantes)
-		float g_lastMagicka{ -1.f };    // Frost Surfer: magia no frame anterior
-		float g_refunded{ 0.f };        // Frost Surfer: magia devolvida neste cast
-		std::atomic<bool> g_onIce{ false };  // Frost Surfer: em cima de um campo de gelo (a definir)
+		float g_surgeTimer{ 0.f };      // Arcane Surge active (seconds left)
+		float g_lastMagicka{ -1.f };    // Frost Surfer: magicka on the previous frame
+		float g_refunded{ 0.f };        // Frost Surfer: magicka refunded during this cast
+		std::atomic<bool> g_onIce{ false };  // Frost Surfer: standing on an ice patch
 
 		template <class T>
 		T* Find(std::uint32_t a_id, const char* a_name)
@@ -45,7 +45,7 @@ namespace DM::Perks
 			if (f) {
 				SKSE::log::info("[perks] {} -> {:08X}", a_name, f->GetFormID());
 			} else {
-				SKSE::log::warn("[perks] {} ({:03X}) NÃO encontrado em {} (o ESP está ativo?)", a_name, a_id, kPlugin);
+				SKSE::log::warn("[perks] {} ({:03X}) NOT found in {} (is the ESP enabled?)", a_name, a_id, kPlugin);
 			}
 			return f;
 		}
@@ -59,18 +59,18 @@ namespace DM::Perks
 		{
 			auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 			if (!vm) {
-				SKSE::log::warn("[perks] VM do Papyrus indisponível; não deu para abrir a árvore");
+				SKSE::log::warn("[perks] Papyrus VM unavailable; could not open the tree");
 				return;
 			}
 			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
 			auto args = RE::MakeFunctionArguments(RE::BSFixedString(kTreeId));
 			const bool ok = vm->DispatchStaticCall("CustomSkills", "OpenCustomSkillMenu", args, callback);
-			SKSE::log::info("[perks] abrindo árvore '{}' (CustomSkills.OpenCustomSkillMenu) -> {}", kTreeId,
-				ok ? "ok" : "FALHOU (Custom Skills Framework está ativo?)");
+			SKSE::log::info("[perks] opening tree '{}' (CustomSkills.OpenCustomSkillMenu) -> {}", kTreeId,
+				ok ? "ok" : "FAILED (is Custom Skills Framework enabled?)");
 		}
 
-		// SkyParkour tem slide/rolamento próprios no agachar, que brigam com os nossos.
-		// Desliga pela função Papyrus dele (a mesma que o MCM usa), alguns segundos depois de carregar.
+		// SkyParkour has its own crouch slide/roll, which clash with ours.
+		// Turn them off through its Papyrus function (the same one its MCM uses), a few seconds after loading.
 		float g_spTimer{ -1.f };
 		int   g_spCalls{ 0 };
 
@@ -87,7 +87,7 @@ namespace DM::Perks
 			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
 			auto args = RE::MakeFunctionArguments(false);
 			const bool ok = vm->DispatchStaticCall("SkyParkourPapyrus", "SetEnableCrouchSlide", args, callback);
-			SKSE::log::info("[compat] SkyParkour: desligando o slide/rolamento próprio dele -> {}", ok ? "ok" : "falhou");
+			SKSE::log::info("[compat] SkyParkour: turning off its own slide/roll -> {}", ok ? "ok" : "failed");
 		}
 
 		struct CastSink : RE::BSTEventSink<RE::TESSpellCastEvent>
@@ -96,7 +96,7 @@ namespace DM::Perks
 			{
 				if (a_event && g_power && a_event->spell == g_power->GetFormID() &&
 					a_event->object && a_event->object.get() == RE::PlayerCharacter::GetSingleton()) {
-					SKSE::log::info("[perks] poder 'Deadlock Movement Perk Tree' usado");
+					SKSE::log::info("[perks] power 'Deadlock Movement Perk Tree' used");
 					SKSE::GetTaskInterface()->AddTask([] { OpenTree(); });
 				}
 				return RE::BSEventNotifyControl::kContinue;
@@ -119,7 +119,7 @@ namespace DM::Perks
 			if (mask != g_lastMask || a_force) {
 				SKSE::log::info("[perks] perks: ExtraStamina={} KineticDash={} StaminaMasteryI={} ArcaneSurge={} StaminaMasteryII={}",
 					e, k, m1, a, m2);
-				SKSE::log::info("[perks] efeito: cargas máx = {} + {} | regen x{:.2f} | velocidade dash/pulo avançado/slide x{:.2f} | pontos de perk livres = {}",
+				SKSE::log::info("[perks] effect: max charges = {} + {} | regen x{:.2f} | dash/advanced jump/slide speed x{:.2f} | free perk points = {}",
 					s.maxCharges, g_bonusCharges.load(), g_regenMult.load(), g_speedMult.load(),
 					a_player->GetPlayerRuntimeData().perkCount);
 				g_lastMask = mask;
@@ -140,9 +140,9 @@ namespace DM::Perks
 			}
 			return false;
 		}
-		// ---------- Frost Surfer: poças de gelo ----------
-		// Enquanto o Frostbite é conjurado no Arcane Surge, a cada intervalo um raio sai da cabeça na direção
-		// da mira; se bate no chão, nasce uma poça de gelo (modelo vanilla, só visual) que dura alguns segundos.
+		// ---------- Frost Surfer: ice patches ----------
+		// While Frostbite is being cast, every interval a ray goes from the head toward
+		// the crosshair; if it hits the ground, an ice patch appears (vanilla model, visual only) and lasts a few seconds.
 		struct Puddle
 		{
 			RE::NiPoint3                            pos;
@@ -202,19 +202,19 @@ namespace DM::Perks
 			const auto& s = GetSettings();
 			for (auto& p : g_puddles) {
 				if ((p.pos - a_pos).Length() < s.perkFrostPuddleRadius * 0.5f) {
-					p.timeLeft = s.perkFrostPuddleDuration;  // já tem poça aqui: renova
+					p.timeLeft = s.perkFrostPuddleDuration;  // there is already a patch here: refresh it
 					return;
 				}
 			}
 			Puddle p;
 			p.pos = a_pos;
 			p.timeLeft = s.perkFrostPuddleDuration;
-			// mesma marca de gelo do Frostbite: toca o impacto do próprio feitiço (decal) no ponto da mira
+			// same frost mark as Frostbite: plays the spell's own impact (decal) at the aimed point
 			if (auto ids = FrostbiteImpact(); ids && g_hasAim) {
 				auto mgr = RE::BGSImpactManager::GetSingleton();
 				RE::NiPoint3 dir = g_aimDir;
 				const bool ok = mgr && mgr->PlayImpactEffect(a_player, ids, "NPC Head [Head]", dir, s.perkFrostPuddleRange, false, false);
-				SKSE::log::info("[perks] Frost Surfer: marca de gelo do Frostbite -> {}", ok ? "ok" : "falhou");
+				SKSE::log::info("[perks] Frost Surfer: Frostbite frost mark -> {}", ok ? "ok" : "failed");
 			}
 			if (auto cell = a_player->GetParentCell(); cell && !s.perkFrostPuddleModel.empty()) {
 				auto fx = RE::BSTempEffectParticle::Spawn(cell, s.perkFrostPuddleDuration + 1.f, s.perkFrostPuddleModel.c_str(),
@@ -222,7 +222,7 @@ namespace DM::Perks
 				p.fx.reset(fx);
 			}
 			g_puddles.push_back(std::move(p));
-			SKSE::log::info("[perks] Frost Surfer: poça de gelo em ({:.0f},{:.0f},{:.0f}), {} ativas", a_pos.x, a_pos.y, a_pos.z, g_puddles.size());
+			SKSE::log::info("[perks] Frost Surfer: ice patch at ({:.0f},{:.0f},{:.0f}), {} active", a_pos.x, a_pos.y, a_pos.z, g_puddles.size());
 		}
 
 		void UpdatePuddles(RE::PlayerCharacter* a_player, float a_delta, bool a_castingFrost)
@@ -269,20 +269,20 @@ namespace DM::Perks
 				++it;
 			}
 			onIce = onIce && Has(a_player, g_frostSurfer);
-			// mantém o bônus um pouco depois de sair do gelo e sobe/desce suave (senão vira um tranco curto)
+			// keep the bonus a little after leaving the ice and ramp it up/down smoothly (otherwise it's a short jolt)
 			g_iceGrip = onIce ? s.perkFrostIceLinger : std::max(0.f, g_iceGrip - a_delta);
 			const float target = (onIce || g_iceGrip > 0.f) ? 1.f : 0.f;
 			const float rate = target > g_iceBlend ? 1.f / std::max(s.perkFrostRampUp, 0.01f) : 1.f / std::max(s.perkFrostRampDown, 0.01f);
 			g_iceBlend = target > g_iceBlend ? std::min(target, g_iceBlend + rate * a_delta) : std::max(target, g_iceBlend - rate * a_delta);
 			g_iceBlendPublic = g_iceBlend;
 			if (onIce != g_onIce.load()) {
-				SKSE::log::info("[perks] Frost Surfer: {} da poça de gelo (slide x{:.1f})", onIce ? "ENTROU" : "saiu", onIce ? s.perkFrostSurferSlideMult : 1.f);
+				SKSE::log::info("[perks] Frost Surfer: {} ice patch (slide x{:.1f})", onIce ? "ENTERED" : "left", onIce ? s.perkFrostSurferSlideMult : 1.f);
 			}
 			g_onIce = onIce;
 		}
 
-		// Frost Surfer: durante o Arcane Surge, conjurar Frostbite não gasta magia.		// Frostbite é de concentração (gasta por segundo): devolvemos a magia que caiu desde o frame anterior
-		// enquanto só o Frostbite estiver sendo conjurado.
+		// Frost Surfer: during Arcane Surge, casting Frostbite costs no magicka.		// Frostbite is a concentration spell (costs per second): we refund the magicka lost since the previous frame
+		// while only Frostbite is being cast.
 		void FrostSurferRefund(RE::PlayerCharacter* a_player, float a_delta)
 		{
 			if (g_surgeTimer > 0.f) {
@@ -291,7 +291,7 @@ namespace DM::Perks
 			auto        av = a_player->AsActorValueOwner();
 			const float mag = av->GetActorValue(RE::ActorValue::kMagicka);
 			bool        frost = false, other = false;
-			if (g_frostbite && Has(a_player, g_frostSurfer)) {  // poças de gelo: sempre com o perk
+			if (g_frostbite && Has(a_player, g_frostSurfer)) {  // ice patches: always with the perk
 				for (auto src : { RE::MagicSystem::CastingSource::kLeftHand, RE::MagicSystem::CastingSource::kRightHand }) {
 					auto caster = a_player->GetMagicCaster(src);
 					if (!caster || caster->state.get() == RE::MagicCaster::State::kNone) {
@@ -300,16 +300,16 @@ namespace DM::Perks
 					(caster->currentSpell == g_frostbite ? frost : other) = true;
 				}
 			}
-			const bool free = frost && !other && g_surgeTimer > 0.f;  // custo 0: só durante o Arcane Surge
+			const bool free = frost && !other && g_surgeTimer > 0.f;  // zero cost: only during Arcane Surge
 			if (free && g_lastMagicka >= 0.f && mag < g_lastMagicka) {
 				const float back = g_lastMagicka - mag;
 				av->RestoreActorValue(RE::ActorValue::kMagicka, back);
 				if (g_refunded == 0.f) {
-					SKSE::log::info("[perks] Frost Surfer: Frostbite sem custo durante o Arcane Surge ({:.1f} s restantes)", g_surgeTimer);
+					SKSE::log::info("[perks] Frost Surfer: free Frostbite during Arcane Surge ({:.1f} s left)", g_surgeTimer);
 				}
 				g_refunded += back;
 			} else if (!free && g_refunded > 0.f) {
-				SKSE::log::info("[perks] Frost Surfer: Frostbite parou; magia devolvida no total = {:.1f}", g_refunded);
+				SKSE::log::info("[perks] Frost Surfer: Frostbite stopped; total magicka refunded = {:.1f}", g_refunded);
 				g_refunded = 0.f;
 			}
 			g_lastMagicka = av->GetActorValue(RE::ActorValue::kMagicka);
@@ -319,7 +319,7 @@ namespace DM::Perks
 
 	void OnDataLoaded()
 	{
-		g_power = Find<RE::SpellItem>(0x820, "poder DM_PerkTreePower");
+		g_power = Find<RE::SpellItem>(0x820, "power DM_PerkTreePower");
 		g_surgeBuff = Find<RE::SpellItem>(0x821, "buff DM_ArcaneSurgeBuff");
 		g_extraStamina = Find<RE::BGSPerk>(0x830, "perk Extra Stamina");
 		g_kineticDash = Find<RE::BGSPerk>(0x831, "perk Kinetic Dash");
@@ -329,7 +329,7 @@ namespace DM::Perks
 		g_frostSurfer = Find<RE::BGSPerk>(0x835, "perk Frost Surfer");
 		if (auto dh = RE::TESDataHandler::GetSingleton()) {
 			g_frostbite = dh->LookupForm<RE::SpellItem>(0x2B96B, "Skyrim.esm");
-			SKSE::log::info("[perks] Frostbite (Skyrim.esm 02B96B) -> {}", g_frostbite ? "ok" : "NÃO encontrado");
+			SKSE::log::info("[perks] Frostbite (Skyrim.esm 02B96B) -> {}", g_frostbite ? "ok" : "NOT found");
 		}
 		if (auto src = RE::ScriptEventSourceHolder::GetSingleton()) {
 			src->AddEventSink<RE::TESSpellCastEvent>(&g_castSink);
@@ -344,13 +344,13 @@ namespace DM::Perks
 		}
 		if (g_power && !player->HasSpell(g_power)) {
 			player->AddSpell(g_power);
-			SKSE::log::info("[perks] poder 'Deadlock Movement Perk Tree' adicionado ao jogador");
+			SKSE::log::info("[perks] power 'Deadlock Movement Perk Tree' added to the player");
 		}
 		const auto& s = GetSettings();
 		if (s.perkDebugPoints > 0) {
 			auto& pts = player->GetPlayerRuntimeData().perkCount;
 			if (pts < s.perkDebugPoints) {
-				SKSE::log::info("[perks] DEBUG: pontos de perk {} -> {} (PerkDebugPoints)", pts, s.perkDebugPoints);
+				SKSE::log::info("[perks] DEBUG: perk points {} -> {} (PerkDebugPoints)", pts, s.perkDebugPoints);
 				pts = static_cast<std::uint8_t>(std::min(s.perkDebugPoints, 255));
 			}
 		}
@@ -369,7 +369,7 @@ namespace DM::Perks
 		const auto& s = GetSettings();
 		if (g_spTimer >= 0.f) {
 			g_spTimer += a_delta;
-			// duas vezes (2 s e 8 s): o script do MCM dele pode religar ao carregar o save
+			// twice (2 s and 8 s): its MCM script may turn it back on when the save loads
 			if ((g_spCalls == 0 && g_spTimer > 2.f) || (g_spCalls == 1 && g_spTimer > 8.f)) {
 				DisableSkyParkourSlide();
 				if (++g_spCalls >= 2) {
@@ -383,27 +383,27 @@ namespace DM::Perks
 			Poll(a_player, false);
 		}
 
-		// pulos avançados vindos da física
+		// advanced jumps coming from the physics
 		for (int n = g_advJumps.exchange(0); n > 0; --n) {
 			const bool k = Has(a_player, g_kineticDash);
 			const bool a = Has(a_player, g_arcaneSurge);
-			SKSE::log::info("[perks] pulo avançado: KineticDash={} ArcaneSurge={}", k, a);
+			SKSE::log::info("[perks] advanced jump: KineticDash={} ArcaneSurge={}", k, a);
 			if (k) {
 				if (g_kineticTimer > 0.f) {
-					SKSE::log::info("[perks] Kinetic Dash: já ativo ({:.1f} s restantes), duração reiniciada", g_kineticTimer);
+					SKSE::log::info("[perks] Kinetic Dash: already active ({:.1f} s left), duration restarted", g_kineticTimer);
 				}
-				g_kineticTimer = s.perkKineticDuration;  // não acumula: só reinicia
+				g_kineticTimer = s.perkKineticDuration;  // doesn't stack: just restarts
 				g_kineticLoggedUse = false;
-				SKSE::log::info("[perks] Kinetic Dash: ataques/magias x{:.2f} por {:.1f} s", s.perkKineticAnimMult, s.perkKineticDuration);
+				SKSE::log::info("[perks] Kinetic Dash: attacks/spells x{:.2f} for {:.1f} s", s.perkKineticAnimMult, s.perkKineticDuration);
 			}
 			if (a) {
 				auto        av = a_player->AsActorValueOwner();
 				const float before = av->GetActorValue(RE::ActorValue::kMagicka);
 				av->RestoreActorValue(RE::ActorValue::kMagicka, s.perkArcaneMagicka);
 				const float after = av->GetActorValue(RE::ActorValue::kMagicka);
-				SKSE::log::info("[perks] Arcane Surge: magia {:.0f} -> {:.0f} (+{:.0f} pedido)", before, after, s.perkArcaneMagicka);
+				SKSE::log::info("[perks] Arcane Surge: magicka {:.0f} -> {:.0f} (+{:.0f} requested)", before, after, s.perkArcaneMagicka);
 				if (g_surgeBuff) {
-					// não acumula: tira o buff anterior antes de aplicar de novo (só reinicia os 10 s)
+					// doesn't stack: remove the previous buff before applying it again (just restarts the 10 s)
 					std::vector<RE::ActiveEffect*> old;
 					if (auto list = a_player->AsMagicTarget()->GetActiveEffectList()) {
 						for (auto ae : *list) {
@@ -413,22 +413,22 @@ namespace DM::Perks
 						}
 					}
 					for (auto ae : old) {
-						ae->Dispel(true);  // fora do laço: Dispel pode mexer na lista
+						ae->Dispel(true);  // outside the loop: Dispel may modify the list
 					}
 					const auto removed = old.size();
 					if (removed > 0) {
-						SKSE::log::info("[perks] Arcane Surge: buff anterior removido ({} efeitos), duração reiniciada", removed);
+						SKSE::log::info("[perks] Arcane Surge: previous buff removed ({} effects), duration restarted", removed);
 					}
 					if (auto caster = a_player->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)) {
 						caster->CastSpellImmediate(g_surgeBuff, false, a_player, 1.f, false, 0.f, a_player);
-						g_surgeTimer = 10.f;  // mesma duração do feitiço no ESP
-						SKSE::log::info("[perks] Arcane Surge: buff de custo aplicado. Modificadores agora: Alt={:.0f} Con={:.0f} Des={:.0f} Ilu={:.0f} Res={:.0f} (% de desconto)",
+						g_surgeTimer = 10.f;  // same duration as the spell in the ESP
+						SKSE::log::info("[perks] Arcane Surge: cost buff applied. Modifiers now: Alt={:.0f} Con={:.0f} Des={:.0f} Ilu={:.0f} Res={:.0f} (% discount)",
 							av->GetActorValue(RE::ActorValue::kAlterationModifier), av->GetActorValue(RE::ActorValue::kConjurationModifier),
 							av->GetActorValue(RE::ActorValue::kDestructionModifier), av->GetActorValue(RE::ActorValue::kIllusionModifier),
 							av->GetActorValue(RE::ActorValue::kRestorationModifier));
 					}
 				} else {
-					SKSE::log::warn("[perks] Arcane Surge: feitiço DM_ArcaneSurgeBuff não encontrado");
+					SKSE::log::warn("[perks] Arcane Surge: spell DM_ArcaneSurgeBuff not found");
 				}
 			}
 		}
@@ -439,7 +439,7 @@ namespace DM::Perks
 			g_kineticTimer -= a_delta;
 			if (g_kineticTimer <= 0.f) {
 				g_kineticTimer = 0.f;
-				SKSE::log::info("[perks] Kinetic Dash: buff acabou");
+				SKSE::log::info("[perks] Kinetic Dash: buff ended");
 			}
 		}
 	}
@@ -464,7 +464,7 @@ namespace DM::Perks
 		}
 		if (!g_kineticLoggedUse) {
 			g_kineticLoggedUse = true;
-			SKSE::log::info("[perks] Kinetic Dash: acelerando animação de ataque/magia (x{:.2f})", GetSettings().perkKineticAnimMult);
+			SKSE::log::info("[perks] Kinetic Dash: speeding up attack/spell animation (x{:.2f})", GetSettings().perkKineticAnimMult);
 		}
 		return GetSettings().perkKineticAnimMult;
 	}

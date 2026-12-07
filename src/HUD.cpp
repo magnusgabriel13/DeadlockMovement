@@ -14,8 +14,8 @@
 #include "Movement.h"
 #include "Settings.h"
 
-// HUD das cargas de movimento: pequenos segmentos logo abaixo da mira.
-// Desenhado com Dear ImGui por cima da imagem final, no Present do swap chain. Não captura input.
+// Movement-charge HUD: small segments just below the crosshair.
+// Drawn with Dear ImGui over the final image, in the swap chain's Present. Doesn't capture input.
 
 namespace DM::HUD
 {
@@ -48,7 +48,7 @@ namespace DM::HUD
 			if (!ImGui_ImplDX11_Init(g_device, g_context)) {
 				return false;
 			}
-			SKSE::log::info("HUD: ImGui iniciado.");
+			SKSE::log::info("HUD: ImGui started.");
 			return true;
 		}
 
@@ -90,7 +90,7 @@ namespace DM::HUD
 			const float x0 = a_w * 0.5f + s.hudOffsetX * k - total * 0.5f;
 			const float y0 = a_h * 0.5f + s.hudOffsetY * k;
 			const float op = s.hudOpacity * a_alpha;
-			const bool  adv = Movement::IsAdvJumpWindow();  // janela do pulo avançado: azul
+			const bool  adv = Movement::IsAdvJumpWindow();  // advanced-jump window: blue
 
 			auto dl = ImGui::GetForegroundDrawList();
 			for (int i = 0; i < n; ++i) {
@@ -98,7 +98,7 @@ namespace DM::HUD
 				const ImVec2 p0{ x, y0 }, p1{ x + pipW, y0 + pipH };
 				const float  fill = std::clamp(charges - static_cast<float>(i), 0.f, 1.f);
 
-				// fundo + contorno
+				// background + outline
 				dl->AddRectFilled(p0, p1, Col(10, 10, 12, 0.55f * op), round);
 				if (fill >= 1.f) {
 					dl->AddRectFilled(p0, p1, adv ? Col(70, 160, 255, op) : Col(240, 228, 196, op), round);
@@ -117,7 +117,7 @@ namespace DM::HUD
 			if (!g_imguiReady) {
 				if (!InitImGui(a_swapChain)) {
 					g_failed = true;
-					SKSE::log::error("HUD: falha ao iniciar ImGui/D3D11; HUD desligado.");
+					SKSE::log::error("HUD: failed to start ImGui/D3D11; HUD disabled.");
 					return;
 				}
 				g_imguiReady = true;
@@ -128,7 +128,7 @@ namespace DM::HUD
 			g_lastFrame = now;
 			dt = std::clamp(dt, 1e-4f, 0.25f);
 
-			// visibilidade + fade
+			// visibility + fade
 			const auto& s = GetSettings();
 			const bool  show = ShouldShow();
 			float       target = 0.f;
@@ -201,23 +201,23 @@ namespace DM::HUD
 		}
 		auto renderer = RE::BSGraphics::Renderer::GetSingleton();
 		if (!renderer) {
-			SKSE::log::error("HUD: renderer indisponível.");
+			SKSE::log::error("HUD: renderer unavailable.");
 			return;
 		}
 		auto swapChain = reinterpret_cast<IDXGISwapChain*>(renderer->GetRuntimeData().renderWindows[0].swapChain);
 		if (!swapChain) {
-			SKSE::log::error("HUD: swap chain indisponível.");
+			SKSE::log::error("HUD: swap chain unavailable.");
 			return;
 		}
 		auto  vtbl = *reinterpret_cast<std::uintptr_t**>(swapChain);
 		DWORD oldProtect = 0;
 		if (!VirtualProtect(&vtbl[8], sizeof(std::uintptr_t), PAGE_EXECUTE_READWRITE, &oldProtect)) {
-			SKSE::log::error("HUD: VirtualProtect falhou.");
+			SKSE::log::error("HUD: VirtualProtect failed.");
 			return;
 		}
 		g_origPresent = reinterpret_cast<PresentFn>(vtbl[8]);  // IDXGISwapChain::Present
 		vtbl[8] = reinterpret_cast<std::uintptr_t>(&PresentHook);
 		VirtualProtect(&vtbl[8], sizeof(std::uintptr_t), oldProtect, &oldProtect);
-		SKSE::log::info("HUD: hook no Present instalado.");
+		SKSE::log::info("HUD: Present hook installed.");
 	}
 }

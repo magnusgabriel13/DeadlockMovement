@@ -3,12 +3,12 @@
 #include "Movement.h"
 #include "Settings.h"
 
-// Agachar segurando: o SneakHandler vanilla alterna o modo furtivo a cada toque.
-// Com CrouchIsHold, só deixamos o handler alternar quando o estado não bate com a tecla:
-//   apertou e não está agachado  -> alterna (entra)
-//   soltou e está agachado        -> alterna (sai), entregando ao handler um evento de "toque"
-// Qualquer outro evento de Sneak é engolido. Assim o próprio jogo continua decidindo se dá para
-// agachar (montado, nadando etc.), sem duplo toggle.
+// Hold-to-crouch: the vanilla SneakHandler toggles sneak mode on every tap.
+// With CrouchIsHold, we only let the handler toggle when the state doesn't match the key:
+//   pressed and not crouched     -> toggle (enter)
+//   released and crouched        -> toggle (leave), handing the handler a "tap" event
+// Any other Sneak event is swallowed. This way the game itself still decides whether you can
+// crouch (mounted, swimming etc.), without a double toggle.
 
 namespace DM::Sneak
 {
@@ -21,7 +21,7 @@ namespace DM::Sneak
 				if (a_event && a_event->IsDown()) {
 					auto pl = RE::PlayerCharacter::GetSingleton();
 					if (pl && GetSettings().enabled && pl->AsActorState()->IsSprinting()) {
-						// o jogo não deixa agachar correndo no sprint: corta o sprint e vira slide com a velocidade do sprint
+						// the game doesn't allow crouching while sprinting: cut the sprint and turn it into a slide at sprint speed
 						Movement::StopSprint(pl);
 						Movement::MarkSprintSlide();
 					}
@@ -48,20 +48,20 @@ namespace DM::Sneak
 						const float oldValue = rt.value;
 						const float oldHeld = rt.heldDownSecs;
 						rt.value = 1.0f;
-						rt.heldDownSecs = 0.0f;  // parece um toque novo para o handler
+						rt.heldDownSecs = 0.0f;  // looks like a fresh tap to the handler
 						func(a_this, a_event, a_data);
 						rt.value = oldValue;
 						rt.heldDownSecs = oldHeld;
 					}
 					return;
 				}
-				// segurando: nada a fazer
+				// holding: nothing to do
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
 
-		// Enquanto desliza, o botão de sprint segurado é ignorado: senão o jogo religa o sprint a cada
-		// frame e o grafo de animação sai do agachado (e o slide fica sem animação).
+		// While sliding, a held sprint button is ignored: otherwise the game turns sprint back on every
+		// frame and the animation graph leaves the crouch (and the slide loses its animation).
 		struct SprintButtonHook
 		{
 			static void thunk(RE::SprintHandler* a_this, RE::ButtonEvent* a_event, RE::PlayerControlsData* a_data)
@@ -74,7 +74,7 @@ namespace DM::Sneak
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
 
-		// Pulo vanilla engolido durante o dash no chão: o mod decide (pulo avançado na janela, nada fora dela)
+		// Vanilla jump swallowed during a ground dash: the mod decides (advanced jump inside the window, nothing outside it)
 		struct JumpButtonHook
 		{
 			static void thunk(RE::JumpHandler* a_this, RE::ButtonEvent* a_event, RE::PlayerControlsData* a_data)
@@ -96,6 +96,6 @@ namespace DM::Sneak
 		SprintButtonHook::func = sprintVtbl.write_vfunc(0x4, SprintButtonHook::thunk);
 		REL::Relocation<std::uintptr_t> jumpVtbl{ RE::VTABLE_JumpHandler[0] };
 		JumpButtonHook::func = jumpVtbl.write_vfunc(0x4, JumpButtonHook::thunk);
-		SKSE::log::info("Hook de agachar (segurar) instalado.");
+		SKSE::log::info("Crouch (hold) hook installed.");
 	}
 }

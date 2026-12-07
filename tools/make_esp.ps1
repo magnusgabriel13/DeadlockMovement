@@ -1,9 +1,9 @@
-﻿param([string]$Out = (Join-Path $PSScriptRoot "..\dist\DeadlockMovement.esp"))
-# Gera DeadlockMovement.esp (ESL-flagged) sem Creation Kit:
-#  - poder "Deadlock Movement Perk Tree" (abre a árvore do Custom Skills Framework via DLL)
-#  - 5 perks sem requisito de nível (efeitos implementados na DLL)
-#  - feitiço de buff do Arcane Surge (-30% custo de magia por 10 s, via *Modifier das escolas)
-#  - globais exigidas pelo Custom Skills Framework
+param([string]$Out = (Join-Path $PSScriptRoot "..\dist\DeadlockMovement.esp"))
+# Generates DeadlockMovement.esp (ESL-flagged) without the Creation Kit:
+#  - "Deadlock Movement Perk Tree" power (opens the Custom Skills Framework tree through the DLL)
+#  - perks with no level requirement (effects implemented in the DLL)
+#  - Arcane Surge buff spell (-30% magicka cost for 10 s, through the schools' *Modifier AVs)
+#  - globals required by Custom Skills Framework
 Add-Type -TypeDefinition @"
 using System;
 using System.IO;
@@ -34,7 +34,7 @@ public class Esp {
         w.Write((uint)0); w.Write((ushort)0); w.Write((ushort)0); w.Write((uint)0); w.Write(body); return ms.ToArray();
     }
 
-    const uint M = 0x01000000;  // índice do próprio plugin (1 master)
+    const uint M = 0x01000000;  // the plugin's own index (1 master)
 
     static byte[] Glob(uint id, string edid, char type, float v) {
         return Record("GLOB", M | id, 0, Cat(Str("EDID", edid), Raw("FNAM", (byte)type), F32("FLTV", v)));
@@ -68,7 +68,7 @@ public class Esp {
         var d = new byte[12]; BitConverter.GetBytes(mag).CopyTo(d, 0); BitConverter.GetBytes(area).CopyTo(d, 4); BitConverter.GetBytes(dur).CopyTo(d, 8); return d;
     }
     static byte[] Perk(uint id, string edid, string name, string desc) {
-        // DATA: trait 0, level 0, ranks 1, playable 1, hidden 0. Sem condições = sem requisito.
+        // DATA: trait 0, level 0, ranks 1, playable 1, hidden 0. No conditions = no requirement.
         return Record("PERK", M | id, 0, Cat(Str("EDID", edid), Str("FULL", name), Str("DESC", desc), Raw("DATA", 0, 0, 1, 1, 0)));
     }
 
@@ -83,18 +83,18 @@ public class Esp {
         };
         var mgefs = new List<byte[]> {
             // poder: Script sem script, fire-and-forget, self; NoHitEvent|NoDuration|NoMagnitude|NoArea
-            Mgef(0x810, "DM_PerkTreeEffect", "Deadlock Movement Perk Tree", "Abre a árvore de perks do Deadlock Movement.", MgefData(0x0E10, 1, -1, 1, 0)),
+            Mgef(0x810, "DM_PerkTreeEffect", "Deadlock Movement Perk Tree", "Opens the Deadlock Movement perk tree.", MgefData(0x0E10, 1, -1, 1, 0)),
             // Arcane Surge: Value Modifier (Recover) nas 5 escolas: X% de desconto no custo
-            Mgef(0x811, "DM_ArcaneSurgeAlt", "Arcane Surge", "Magias de Alteração custam <mag>% menos.", MgefData(0x2, 0, 108, 1, 0)),
-            Mgef(0x812, "DM_ArcaneSurgeCon", "Arcane Surge", "Magias de Conjuração custam <mag>% menos.", MgefData(0x2, 0, 109, 1, 0)),
-            Mgef(0x813, "DM_ArcaneSurgeDes", "Arcane Surge", "Magias de Destruição custam <mag>% menos.", MgefData(0x2, 0, 110, 1, 0)),
-            Mgef(0x814, "DM_ArcaneSurgeIll", "Arcane Surge", "Magias de Ilusão custam <mag>% menos.", MgefData(0x2, 0, 111, 1, 0)),
-            Mgef(0x815, "DM_ArcaneSurgeRes", "Arcane Surge", "Magias de Restauração custam <mag>% menos.", MgefData(0x2, 0, 112, 1, 0)),
+            Mgef(0x811, "DM_ArcaneSurgeAlt", "Arcane Surge", "Alteration spells cost <mag>% less.", MgefData(0x2, 0, 108, 1, 0)),
+            Mgef(0x812, "DM_ArcaneSurgeCon", "Arcane Surge", "Conjuration spells cost <mag>% less.", MgefData(0x2, 0, 109, 1, 0)),
+            Mgef(0x813, "DM_ArcaneSurgeDes", "Arcane Surge", "Destruction spells cost <mag>% less.", MgefData(0x2, 0, 110, 1, 0)),
+            Mgef(0x814, "DM_ArcaneSurgeIll", "Arcane Surge", "Illusion spells cost <mag>% less.", MgefData(0x2, 0, 111, 1, 0)),
+            Mgef(0x815, "DM_ArcaneSurgeRes", "Arcane Surge", "Restoration spells cost <mag>% less.", MgefData(0x2, 0, 112, 1, 0)),
         };
         var spells = new List<byte[]> {
             Record("SPEL", M | 0x820, 0, Cat(
                 Str("EDID", "DM_PerkTreePower"), Raw("OBND", new byte[12]), Str("FULL", "Deadlock Movement Perk Tree"),
-                U32("ETYP", 0x00025BEE), Str("DESC", "Abre a árvore de perks do Deadlock Movement."),
+                U32("ETYP", 0x00025BEE), Str("DESC", "Opens the Deadlock Movement perk tree."),
                 Sub("SPIT", Spit(0, 3, 1, 0)),  // lesser power, fire-and-forget, self
                 U32("EFID", M | 0x810), Sub("EFIT", Efit(0, 0, 0)))),
             Record("SPEL", M | 0x821, 0, Cat(
@@ -108,12 +108,12 @@ public class Esp {
                 U32("EFID", M | 0x815), Sub("EFIT", Efit(30, 0, 10)))),
         };
         var perks = new List<byte[]> {
-            Perk(0x830, "DM_PerkExtraStamina", "Extra Stamina", "+1 carga máxima na barra de estamina de movimento."),
-            Perk(0x831, "DM_PerkKineticDash", "Kinetic Dash", "Cada pulo avançado deixa suas animações de ataque e de conjuração 30% mais rápidas por 10 segundos."),
-            Perk(0x832, "DM_PerkStaminaMastery1", "Stamina Mastery I", "+1 carga máxima na barra de estamina de movimento."),
-            Perk(0x833, "DM_PerkArcaneSurge", "Arcane Surge", "Cada pulo avançado recupera 50 de magia e deixa suas magias 30% mais baratas por 10 segundos."),
-            Perk(0x835, "DM_PerkFrostSurfer", "Frost Surfer", "Durante o Arcane Surge, Queimadura de Gelo (Frostbite) não gasta magia. Deslizar sobre campos de gelo dobra a velocidade do slide."),
-            Perk(0x834, "DM_PerkStaminaMastery2", "Stamina Mastery II", "Estamina de movimento recupera 50% mais rápido; dashes, pulos avançados e slides ficam 25% mais velozes."),
+            Perk(0x830, "DM_PerkExtraStamina", "Extra Stamina", "+1 maximum charge on the movement stamina bar."),
+            Perk(0x831, "DM_PerkKineticDash", "Kinetic Dash", "Each advanced jump makes your attack and casting animations 30% faster for 10 seconds."),
+            Perk(0x832, "DM_PerkStaminaMastery1", "Stamina Mastery I", "+1 maximum charge on the movement stamina bar."),
+            Perk(0x833, "DM_PerkArcaneSurge", "Arcane Surge", "Each advanced jump restores 50 magicka and makes your spells 30% cheaper for 10 seconds."),
+            Perk(0x835, "DM_PerkFrostSurfer", "Frost Surfer", "Frostbite leaves ice patches on the ground. Sliding on them doubles slide speed with no slowdown. During Arcane Surge, Frostbite costs no magicka."),
+            Perk(0x834, "DM_PerkStaminaMastery2", "Stamina Mastery II", "Movement stamina refills 50% faster; dashes, advanced jumps and slides are 25% faster."),
         };
         int count = globs.Count + mgefs.Count + spells.Count + perks.Count + 4;  // + grupos
         var hedr = new byte[12];
@@ -121,7 +121,7 @@ public class Esp {
         BitConverter.GetBytes(count).CopyTo(hedr, 4);
         BitConverter.GetBytes((uint)0x900).CopyTo(hedr, 8);
         var tes4 = Record("TES4", 0, 0x200, Cat(Sub("HEDR", hedr), Str("CNAM", "DeadlockMovement"),
-            Str("SNAM", "Deadlock Movement: poder e árvore de perks (Custom Skills Framework)."),
+            Str("SNAM", "Deadlock Movement: power and perk tree (Custom Skills Framework)."),
             Str("MAST", "Skyrim.esm"), Sub("DATA", new byte[8])));
         var file = Cat(tes4, Group("GLOB", globs), Group("MGEF", mgefs), Group("SPEL", spells), Group("PERK", perks));
         File.WriteAllBytes(outPath, file);
@@ -129,4 +129,4 @@ public class Esp {
 }
 "@
 [Esp]::Build($Out)
-Write-Output "ESP gerado: $Out ($((Get-Item $Out).Length) bytes)"
+Write-Output "ESP generated: $Out ($((Get-Item $Out).Length) bytes)"

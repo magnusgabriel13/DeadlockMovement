@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(
 	DeadlockMovement
 	VERSION 0.1.0
-	DESCRIPTION "Movimentacao estilo Deadlock para Skyrim SE/AE"
+	DESCRIPTION "Deadlock-style movement for Skyrim SE/AE"
 	LANGUAGES CXX
 )
 
@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
-# CommonLibSSE-NG (SE + AE num único DLL; VR desligado)
+# CommonLibSSE-NG (SE + AE in a single DLL; VR off)
 set(ENABLE_SKYRIM_SE ON CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
@@ -50,11 +50,11 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 if(MSVC)
 	target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /W4 /permissive- /Zi)
-	# PDB sempre (o CrashLogger mostra nomes de função se o .pdb estiver ao lado da DLL)
+	# Always emit a PDB (CrashLogger shows function names if the .pdb sits next to the DLL)
 	target_link_options(${PROJECT_NAME} PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF)
 endif()
 
-# Monta a pasta pronta para o gerenciador de mods em build/<preset>/dist
+# Assembles the mod-manager-ready folder in build/<preset>/dist
 set(DIST_DIR "${CMAKE_BINARY_DIR}/dist")
 add_custom_command(
 	TARGET ${PROJECT_NAME} POST_BUILD

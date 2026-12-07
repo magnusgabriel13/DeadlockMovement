@@ -5,35 +5,35 @@
 
 namespace DM::Movement
 {
-	// Instala os hooks nos estados de física do personagem (chão, pulo, ar).
+	// Installs the hooks on the character's physics states (ground, jump, air).
 	void Install();
 
-	// Chamado pelo leitor de input (thread principal).
+	// Called by the input reader (main thread).
 	void QueueDash();
 	void QueueCrouchPress();
 	void SetCrouchHeld(bool a_held);
 	void QueueJump();
 
-	// Zera o estado interno (ao carregar um save, por exemplo).
+	// Resets the internal state (e.g. when a save is loaded).
 	void Reset();
 
-	// Cargas atuais (fração) para o HUD; < 0 = sistema de cargas desligado / ainda sem dados.
+	// Current charges (fractional) for the HUD; < 0 = charge system off / no data yet.
 	float GetCharges();
-	int   GetMaxCharges();  // MaxCharges do INI + perks
+	int   GetMaxCharges();  // MaxCharges from the INI + perks
 
-	// true durante a janela do pulo avançado (HUD fica azul)
+	// true during the advanced-jump window (HUD turns blue)
 	bool IsAdvJumpWindow();
 
-	// true quando o pulo vanilla deve ser engolido (dash no chão tocando / janela do pulo avançado)
+	// true when the vanilla jump must be swallowed (ground dash playing / advanced-jump window)
 	bool IsJumpLocked();
 
-	// Chamado no aperto do agachar (thread principal), antes do jogo alternar o modo furtivo.
+	// Called on crouch press (main thread), before the game toggles sneak mode.
 	void PreSlideFlag();
 
-	// Sprint -> slide: corta o sprint do jogo (thread principal) e marca que o próximo agachar veio do sprint.
+	// Sprint -> slide: cuts the game's sprint (main thread) and marks that the next crouch came from a sprint.
 	void StopSprint(RE::PlayerCharacter* a_player);
 	void MarkSprintSlide();
 
-	// true enquanto o slide está ativo
+	// true while the slide is active
 	bool IsSliding();
 }

@@ -12,7 +12,7 @@
     {
       "id": "deadlockmovement",
       "name": "Deadlock Movement",
-      "description": "Perks de movimento: estamina, pulo avançado e dash.",
+      "description": "Movement perks: stamina, advanced jump and dash.",
       "level": "DeadlockMovement.esp|800",
       "ratio": "DeadlockMovement.esp|801",
       "legendary": "DeadlockMovement.esp|802",

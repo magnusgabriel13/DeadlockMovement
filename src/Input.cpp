@@ -9,7 +9,7 @@ namespace DM
 	{
 		if (auto mgr = RE::BSInputDeviceManager::GetSingleton()) {
 			mgr->AddEventSink(GetSingleton());
-			SKSE::log::info("Leitor de input registrado.");
+			SKSE::log::info("Input reader registered.");
 		}
 	}
 
@@ -50,7 +50,7 @@ namespace DM
 			}
 
 			if (s.debugLog && button->IsDown() && (isDash || isCrouch || button->QUserEvent() == RE::UserEvents::GetSingleton()->jump)) {
-				SKSE::log::info("[diag] tecla recebida: device={} code=0x{:X} userEvent='{}' dash={} crouch={}",
+				SKSE::log::info("[diag] key received: device={} code=0x{:X} userEvent='{}' dash={} crouch={}",
 					static_cast<int>(device), code, button->QUserEvent().c_str(), isDash, isCrouch);
 			}
 

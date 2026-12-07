@@ -64,7 +64,7 @@ namespace DM
 				try {
 					a_out = std::stof(it->second);
 				} catch (...) {
-					SKSE::log::warn("Valor inválido para {}: {}", a_key, it->second);
+					SKSE::log::warn("Invalid value for {}: {}", a_key, it->second);
 				}
 			}
 		}
@@ -75,7 +75,7 @@ namespace DM
 				try {
 					a_out = std::stoi(it->second, nullptr, 0);
 				} catch (...) {
-					SKSE::log::warn("Valor inválido para {}: {}", a_key, it->second);
+					SKSE::log::warn("Invalid value for {}: {}", a_key, it->second);
 				}
 			}
 		}
@@ -84,9 +84,9 @@ namespace DM
 		{
 			if (auto it = a_map.find(Lower(a_key)); it != a_map.end()) {
 				try {
-					a_out = static_cast<std::uint32_t>(std::stoul(it->second, nullptr, 0));  // aceita 0x2A
+					a_out = static_cast<std::uint32_t>(std::stoul(it->second, nullptr, 0));  // accepts 0x2A
 				} catch (...) {
-					SKSE::log::warn("Valor inválido para {}: {}", a_key, it->second);
+					SKSE::log::warn("Invalid value for {}: {}", a_key, it->second);
 				}
 			}
 		}
@@ -117,9 +117,9 @@ namespace DM
 	{
 		auto ini = Parse(a_path);
 		if (ini.empty()) {
-			SKSE::log::warn("INI não encontrado ou vazio ({}); usando valores padrão.", a_path.string());
+			SKSE::log::warn("INI not found or empty ({}); using default values.", a_path.string());
 		}
-		// Patches: DeadlockMovement_*.ini na mesma pasta sobrescrevem só as chaves que trazem (ordem alfabética)
+		// Patches: DeadlockMovement_*.ini files in the same folder override only the keys they contain (alphabetical order)
 		{
 			std::vector<std::filesystem::path> patches;
 			std::error_code                    ec;
@@ -136,7 +136,7 @@ namespace DM
 				for (const auto& [k, v] : over) {
 					ini[k] = v;
 				}
-				SKSE::log::info("INI de patch aplicado: {} ({} chaves)", p.filename().string(), over.size());
+				SKSE::log::info("Patch INI applied: {} ({} keys)", p.filename().string(), over.size());
 			}
 		}
 		if (ini.empty()) {
@@ -313,6 +313,6 @@ namespace DM
 		chargeRegenTime = std::max(chargeRegenTime, 0.01f);
 		dashDuration = std::max(dashDuration, 0.01f);
 
-		SKSE::log::info("Configurações carregadas de {}", a_path.string());
+		SKSE::log::info("Settings loaded from {}", a_path.string());
 	}
 }

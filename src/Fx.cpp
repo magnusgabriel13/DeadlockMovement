@@ -2,12 +2,12 @@
 
 #include "Settings.h"
 
-// Efeitos visuais do movimento, só com assets vanilla:
-//  - rastro do dash / pulo duplo: effect shader no personagem (padrão FrostShortFXShader, azul),
-//    que continua por TrailLinger segundos depois que o dash/pulo acaba;
-//  - rastro do slide: effect shader (padrão SteamFXShader, cinza) enquanto desliza;
-//  - poeira nos pés durante o slide e "lufada" nos pés no pulo duplo: partículas temporárias
-//    (modelos .nif de poeira/explosão do jogo) criadas na posição dos pés, sem efeito de gameplay.
+// Movement visual effects, vanilla assets only:
+//  - dash / double-jump trail: effect shader on the character (default FrostShortFXShader, blue),
+//    which lingers for TrailLinger seconds after the dash/jump ends;
+//  - slide trail: effect shader (default SteamFXShader, grey) while sliding;
+//  - dust at the feet while sliding and a "puff" at the feet on double jump: temporary particles
+//    (the game's dust/explosion .nif models) spawned at the feet, with no gameplay effect.
 
 namespace DM::Fx
 {
@@ -15,8 +15,8 @@ namespace DM::Fx
 	{
 		constexpr int kModeSlide = 2;  // Movement::Mode::kSlide
 
-		// Não guardamos o ponteiro devolvido por ApplyEffectShader (no AE ele não é um ponteiro
-		// confiável e causou crash). Para encerrar, procuramos o efeito na lista de efeitos do jogo.
+		// We don't keep the pointer returned by ApplyEffectShader (on AE it is not a reliable
+		// pointer and caused a crash). To stop it, we look the effect up in the game's effect list.
 		struct Trail
 		{
 			bool                 active{ false };
@@ -32,7 +32,7 @@ namespace DM::Fx
 		float g_trailTimer{ 0.f };
 		float g_emitAfter{ 0.f };
 
-		// Recolore o shader (fill, borda e partículas) com "R,G,B". Muda o form vanilla em memória.
+		// Recolors the shader (fill, edge and particles) with "R,G,B". Changes the vanilla form in memory.
 		void Tint(RE::TESEffectShader* a_shader, const std::string& a_rgb)
 		{
 			if (!a_shader || a_rgb.empty()) {
@@ -40,7 +40,7 @@ namespace DM::Fx
 			}
 			int r = 0, g = 0, b = 0;
 			if (std::sscanf(a_rgb.c_str(), "%d , %d , %d", &r, &g, &b) != 3) {
-				SKSE::log::warn("Efeitos: cor inválida '{}'", a_rgb);
+				SKSE::log::warn("Effects: invalid color '{}'", a_rgb);
 				return;
 			}
 			auto clamp8 = [](int v) { return static_cast<std::uint8_t>(std::clamp(v, 0, 255)); };
@@ -51,7 +51,7 @@ namespace DM::Fx
 			set(d.colorKey1);
 			set(d.colorKey2);
 			set(d.colorKey3);
-			SKSE::log::info("Efeitos: shader {:08X} recolorido para {},{},{}", a_shader->GetFormID(), r, g, b);
+			SKSE::log::info("Effects: shader {:08X} recolored to {},{},{}", a_shader->GetFormID(), r, g, b);
 		}
 
 		RE::TESEffectShader* Resolve(Trail& a_trail, std::uint32_t a_formID, const std::string& a_tint = {})
@@ -60,13 +60,13 @@ namespace DM::Fx
 				a_trail.formID = a_formID;
 				a_trail.shader = a_formID ? RE::TESForm::LookupByID<RE::TESEffectShader>(a_formID) : nullptr;
 				if (a_formID && !a_trail.shader) {
-					SKSE::log::warn("Efeitos: effect shader {:08X} não encontrado.", a_formID);
+					SKSE::log::warn("Effects: effect shader {:08X} not found.", a_formID);
 				}
 				Tint(a_trail.shader, a_tint);
 			}
 			return a_trail.shader;
 		}
-		// Aplica a_fn a cada efeito deste shader no jogador; devolve quantos achou.
+		// Applies a_fn to each effect of this shader on the player; returns how many it found.
 		int ForEachOurs(RE::PlayerCharacter* a_player, RE::TESEffectShader* a_shader, const std::function<void(RE::ShaderReferenceEffect*)>& a_fn)
 		{
 			auto lists = RE::ProcessLists::GetSingleton();
@@ -87,7 +87,7 @@ namespace DM::Fx
 			return found;
 		}
 
-		// Liga o shader enquanto a_want; ao desligar, deixa ele terminar depois de a_linger segundos.
+		// Keeps the shader on while a_want; when turned off, lets it finish after a_linger seconds.
 		void Hold(Trail& a_trail, std::uint32_t a_formID, RE::PlayerCharacter* a_player, bool a_want, float a_linger, float a_delta, const std::string& a_tint = {})
 		{
 			auto shader = Resolve(a_trail, a_formID, a_tint);
@@ -100,7 +100,7 @@ namespace DM::Fx
 				if (a_trail.active && a_trail.checkTimer <= 0.f) {
 					a_trail.checkTimer = 0.5f;
 					if (ForEachOurs(a_player, shader, [](RE::ShaderReferenceEffect*) {}) == 0) {
-						a_trail.active = false;  // o jogo encerrou (troca de célula etc.): reaplica
+						a_trail.active = false;  // the game ended it (cell change etc.): reapply
 					}
 				}
 				if (!a_trail.active) {
@@ -124,8 +124,8 @@ namespace DM::Fx
 			return root ? root->GetObjectByName(a_name) : nullptr;
 		}
 
-		// Partículas que precisam ser recoloridas: o modelo é clonado de forma assíncrona, então
-		// esperamos o particleObject aparecer (até ~1 s) e aí trocamos a cor dos materiais.
+		// Particles that need recoloring: the model is cloned asynchronously, so
+		// we wait for particleObject to appear (up to ~1 s) and then change the materials' color.
 		struct PendingTint
 		{
 			RE::NiPointer<RE::BSTempEffectParticle> fx;
@@ -162,12 +162,12 @@ namespace DM::Fx
 				auto mat = effect->GetMaterial();
 				if (!g_tintLogged) {
 					g_tintLogged = true;
-					SKSE::log::info("Efeitos: tint '{}' flags={:016X} base=({:.2f},{:.2f},{:.2f},{:.2f}) tex='{}' grey='{}'",
+					SKSE::log::info("Effects: tint '{}' flags={:016X} base=({:.2f},{:.2f},{:.2f},{:.2f}) tex='{}' grey='{}'",
 						a_geom->name.c_str(), effect->flags.underlying(),
 						mat ? mat->baseColor.red : -1.f, mat ? mat->baseColor.green : -1.f, mat ? mat->baseColor.blue : -1.f, mat ? mat->baseColor.alpha : -1.f,
 						mat ? mat->sourceTexturePath.c_str() : "", mat ? mat->greyscaleTexturePath.c_str() : "");
 				}
-				// paleta de cor (greyscale -> cor) e cor por vértice tingem de azul: desliga e usa a cor base
+				// the color palette (greyscale -> color) and vertex colors tint it blue: turn them off and use the base color
 				effect->flags.reset(RE::BSShaderProperty::EShaderPropertyFlag::kGrayscaleToPaletteColor);
 				if (noVertexColor) {
 					effect->flags.reset(RE::BSShaderProperty::EShaderPropertyFlag::kVertexColors);
@@ -181,8 +181,8 @@ namespace DM::Fx
 			});
 		}
 
-		// O tempo de vida passado ao Spawn não corta as partículas que o .nif já emitiu (elas ficam
-		// no ar segundos). Por isso guardamos as do rastro e escondemos o modelo inteiro no fim.
+		// The lifetime passed to Spawn doesn't cut particles the .nif already emitted (they stay
+		// in the air for seconds). So we keep the trail ones and hide the whole model at the end.
 		void UpdateTints(float a_delta)
 		{
 			for (auto it = g_pendingTints.begin(); it != g_pendingTints.end();) {
@@ -221,7 +221,7 @@ namespace DM::Fx
 			if (!fx) {
 				static int failed = 0;
 				if ((++failed % 50) == 1) {
-					SKSE::log::info("Efeitos: o jogo recusou partícula '{}' ({} vezes)", a_model, failed);
+					SKSE::log::info("Effects: the game refused particle '{}' ({} times)", a_model, failed);
 				}
 				return;
 			}
@@ -246,8 +246,8 @@ namespace DM::Fx
 				SpawnAt(a_player, a_model, a_player->GetPosition(), a_scale, a_lifetime);
 			}
 		}
-		// Rastro contínuo no mundo: partículas espaçadas a cada a_spacing unidades ao longo do caminho
-		// percorrido desde o último frame (interpolado). Cada uma fica onde nasceu e some em a_life s.
+		// Continuous trail in the world: particles every a_spacing units along the path
+		// travelled since the last frame (interpolated). Each stays where it spawned and fades in a_life s.
 		struct Emitter
 		{
 			bool         have{ false };
@@ -275,7 +275,7 @@ namespace DM::Fx
 			const float        dist = d.Length();
 			const float        spacing = std::max(a_spacing, 2.f);
 			if (dist > 500.f) {
-				a_em.last = pos;  // teleporte / troca de célula
+				a_em.last = pos;  // teleport / cell change
 			} else if (dist >= spacing) {
 				const int n = std::min(static_cast<int>(dist / spacing), 12);
 				for (int k = 1; k <= n; ++k) {
@@ -294,7 +294,7 @@ namespace DM::Fx
 			return;
 		}
 
-		// pulo duplo: lufada de vento/poeira saindo dos pés
+		// double jump: puff of wind/dust from the feet
 		if (a_events & kAirJump) {
 			g_airJumpTimer = s.fxAirJumpTrailTime;
 			SpawnAtFeet(a_player, s.fxAirJumpPuffModel, s.fxAirJumpPuffScale, s.fxParticleLifetime);
@@ -304,8 +304,8 @@ namespace DM::Fx
 		}
 		g_airJumpTimer = std::max(0.f, g_airJumpTimer - a_delta);
 
-		// rastro azul: dash e pulo duplo. Partículas deixadas no mundo ao longo do caminho (ficam onde
-		// nasceram e somem ~TrailLinger depois); o shader no corpo é opcional.
+		// blue trail: dash and double jump. Particles left in the world along the path (they stay where
+		// they spawned and fade ~TrailLinger later); the body shader is optional.
 		UpdateTints(a_delta);
 		const bool sliding = a_mode == kModeSlide;
 		const bool inAir = a_player->IsInMidair();
@@ -316,13 +316,13 @@ namespace DM::Fx
 			g_emitAfter = std::min(std::max(0.f, g_emitAfter - a_delta), emitAfter);
 		}
 		if (sliding) {
-			g_emitAfter = 0.f;  // virou slide: o rastro azul para e entra o cinza
+			g_emitAfter = 0.f;  // became a slide: the blue trail stops and the grey one starts
 		}
 		const bool trailOn = !sliding && (a_dashing || g_airJumpTimer > 0.f || g_emitAfter > 0.f);
 		Hold(g_dashTrail, s.fxDashTrailShader, a_player, s.fxDashBodyShader && trailOn, s.fxTrailLinger, a_delta, s.fxDashTrailColor);
 		Emit(g_dashEmitter, a_player, trailOn, s.fxDashTrailModel, s.fxDashTrailNode, s.fxDashTrailSpacing, s.fxDashTrailScale, std::max(s.fxTrailLinger, 0.05f) + 0.1f);
 
-		// slide: rastro cinza + poeira nos pés
+		// slide: grey trail + dust at the feet
 		Hold(g_slideTrail, s.fxSlideTrailShader, a_player, s.fxSlideBodyShader && sliding, s.fxSlideTrailLinger, a_delta);
 		Emit(g_slideEmitter, a_player, sliding, s.fxSlideTrailModel, s.fxDashTrailNode, s.fxSlideTrailSpacing, s.fxSlideTrailScale, std::max(s.fxSlideTrailLinger, 0.05f) + 0.1f, s.fxSlideTrailColor);
 		if (sliding && s.fxDustInterval > 0.f) {

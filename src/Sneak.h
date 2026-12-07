@@ -4,6 +4,6 @@
 
 namespace DM::Sneak
 {
-	// Troca o agachar vanilla (alternar) por segurar, quando [Keys] CrouchIsHold = true.
+	// Replaces vanilla toggle-crouch with hold-to-crouch when [Keys] CrouchIsHold = true.
 	void Install();
 }

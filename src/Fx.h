@@ -4,11 +4,11 @@ namespace DM::Fx
 {
 	enum Event : int
 	{
-		kDash = 1 << 0,     // dash começou
-		kAirJump = 1 << 1,  // pulo duplo
+		kDash = 1 << 0,     // dash started
+		kAirJump = 1 << 1,  // double jump
 	};
 
-	// Thread principal, a cada frame (depois do Update do jogador).
-	// a_mode: modo atual do movimento (2 = slide, ver Movement.cpp); a_events: Event deste frame.
+	// Main thread, every frame (after the player's Update).
+	// a_mode: current movement mode (2 = slide, see Movement.cpp); a_events: this frame's Events.
 	void Update(RE::PlayerCharacter* a_player, float a_delta, int a_mode, bool a_dashing, int a_events);
 }

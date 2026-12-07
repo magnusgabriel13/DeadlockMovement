@@ -11,23 +11,23 @@
 #include "Settings.h"
 
 // -----------------------------------------------------------------------------
-//  Como funciona
+//  How it works
 //
-//  O personagem do Skyrim é movido por um "character proxy" do Havok. A cada
-//  passo de física, o estado atual (no chão, pulando, no ar) calcula a
-//  velocidade desejada em hkpCharacterOutput::velocity. Nós chamamos a função
-//  original e, logo depois, substituímos essa velocidade quando uma mecânica
-//  do mod está ativa (dash, slide, momentum aéreo). As colisões continuam sendo
-//  resolvidas pelo Havok, então paredes e tetos funcionam normalmente.
+//  Skyrim's character is moved by a Havok "character proxy". On every
+//  physics step, the current state (on ground, jumping, in air) computes the
+//  desired velocity in hkpCharacterOutput::velocity. We call the original
+//  function and then replace that velocity while one of the mod's mechanics
+//  is active (dash, slide, air momentum). Collisions are still resolved
+//  by Havok, so walls and ceilings work normally.
 //
-//  Unidades: velocidades em unidades Havok/s (~ metros/s).
+//  Units: velocities in Havok units/s (~ meters/s).
 // -----------------------------------------------------------------------------
 
 namespace DM::Movement
 {
 	namespace
 	{
-		// ---------- matemática mínima ----------
+		// ---------- minimal math ----------
 		struct V2
 		{
 			float x{ 0.f }, y{ 0.f };
@@ -60,7 +60,7 @@ namespace DM::Movement
 			a_v.quad = _mm_setr_ps(a_in.x, a_in.y, a_in.z, 0.f);
 		}
 
-		// gira "a_from" em direção a "a_to" no máximo a_maxRad radianos (mantém o módulo)
+		// rotates "a_from" toward "a_to" by at most a_maxRad radians (keeps the length)
 		V2 RotateTowards(V2 a_from, V2 a_toDir, float a_maxRad)
 		{
 			const float speed = a_from.Len();
@@ -77,14 +77,14 @@ namespace DM::Movement
 			return { std::cos(ang) * speed, std::sin(ang) * speed };
 		}
 
-		// ---------- estado ----------
+		// ---------- state ----------
 		enum class Mode
 		{
-			kNone,         // jogo vanilla controla
-			kDash,         // dash no chão ou no ar
-			kSlide,        // deslizando
-			kAir,          // momentum aéreo controlado pelo mod
-			kGroundCarry,  // aterrissou/saiu do dash rápido: momentum se dissipa no chão
+			kNone,         // vanilla game in control
+			kDash,         // dash on the ground or in the air
+			kSlide,        // sliding
+			kAir,          // air momentum controlled by the mod
+			kGroundCarry,  // landed / left a dash fast: momentum bleeds off on the ground
 		};
 
 		enum class Kind
@@ -97,9 +97,9 @@ namespace DM::Movement
 		struct State
 		{
 			Mode  mode{ Mode::kNone };
-			V2    hVel{};  // velocidade horizontal controlada pelo mod
+			V2    hVel{};  // horizontal velocity controlled by the mod
 			float vz{ 0.f };
-			float airTime{ 0.f };  // tempo desde que o mod lançou o jogador no ar
+			float airTime{ 0.f };  // time since the mod launched the player into the air
 
 			V2    dashDir{};
 			float dashElapsed{ 0.f };
@@ -113,7 +113,7 @@ namespace DM::Movement
 			float stickLogTimer{ 0.f };
 			float hoverTime{ 0.f };
 			float stickBlock{ 0.f };
-			float groundDashAge{ -1.f };  // s desde um dash no chão (janela do pulo avançado); < 0 = nenhuma
+			float groundDashAge{ -1.f };  // seconds since a ground dash (advanced jump window); < 0 = none
 
 			float charges{ 3.f };
 			int   airJumpsUsed{ 0 };
@@ -132,19 +132,19 @@ namespace DM::Movement
 		std::atomic<bool> g_pendingCrouch{ false };
 		std::atomic<bool> g_pendingJump{ false };
 		std::atomic<bool> g_crouchHeld{ false };
-		// parkour (SkyParkour): escalou segurando agachar para frente -> slide na velocidade máxima
+		// parkour (SkyParkour): climbed while holding crouch forward -> slide at max speed
 		std::atomic<bool>  g_parkourEnded{ false };
 		std::atomic<float> g_climbX{ 0.f };
 		std::atomic<float> g_climbY{ 1.f };
 		std::atomic<bool> g_resetRequested{ false };
-		std::atomic<int>  g_fxEvents{ 0 };  // Fx::Event acumulados para a thread principal
+		std::atomic<int>  g_fxEvents{ 0 };  // Fx::Event flags queued for the main thread
 
-		// Sonda de chão (raycast para baixo a partir dos pés), feita na thread principal a cada frame.
-		// g_probeDist: distância (unidades do jogo) dos pés até o chão; < 0 = nada dentro do alcance.
+		// Ground probe (downward raycast from the feet), done on the main thread every frame.
+		// g_probeDist: distance (game units) from the feet to the ground; < 0 = nothing in range.
 		std::atomic<float> g_probeDist{ -1.f };
 		std::atomic<float> g_probeNz{ 1.f };
 
-		// velocidade para baixo (Havok/s) que encosta no chão em ~2 passos, no mínimo StickDownSpeed
+		// downward speed (Havok/s) that reaches the ground in ~2 steps, at least StickDownSpeed
 		float StickPull(float a_distGame, float a_dt)
 		{
 			const auto& s = GetSettings();
@@ -157,7 +157,7 @@ namespace DM::Movement
 
 		void Log(std::string_view a_msg);
 
-		// Lê a variável de behavior do SkyParkour (ou outra configurada) para saber quando uma escalada termina.
+		// Reads SkyParkour's behavior variable (or another configured one) to know when a climb ends.
 		void WatchParkour(RE::PlayerCharacter* a_player)
 		{
 			const auto& s = GetSettings();
@@ -177,10 +177,10 @@ namespace DM::Movement
 				const float yaw = a_player->data.angle.z;
 				g_climbX = std::sin(yaw);
 				g_climbY = std::cos(yaw);
-				Log("[parkour] escalada começou");
+				Log("[parkour] climb started");
 			} else if (!on && was) {
 				g_parkourEnded = true;
-				Log(std::format("[parkour] escalada terminou (agachar seguro={})", g_crouchHeld.load()));
+				Log(std::format("[parkour] climb ended (crouch held={})", g_crouchHeld.load()));
 			}
 			was = on;
 		}
@@ -196,7 +196,7 @@ namespace DM::Movement
 			}
 			const float        scale = RE::bhkWorld::GetWorldScale();
 			const RE::NiPoint3 pos = a_player->GetPosition();
-			constexpr float    kUp = 30.f;  // começa um pouco acima dos pés
+			constexpr float    kUp = 30.f;  // start a little above the feet
 			const float        len = kUp + s.stickProbeDist;
 
 			RE::CFilter filter{};
@@ -227,13 +227,13 @@ namespace DM::Movement
 		std::atomic<float> g_chargesPublic{ -1.f };
 		std::atomic<int>   g_modePublic{ 0 };
 		std::atomic<bool>  g_advWindow{ false };
-		std::atomic<bool>  g_jumpLock{ false };  // dash no chão tocando: só o pulo avançado vale
+		std::atomic<bool>  g_jumpLock{ false };  // ground dash playing: only the advanced jump is allowed
 		std::atomic<float> g_faceX{ 0.f };
 		std::atomic<float> g_faceY{ 0.f };
-		float              g_yawOffset{ 0.f };  // offset visual atual (rad, sentido anti-horário)
+		float              g_yawOffset{ 0.f };  // current visual offset (rad, counter-clockwise)
 
-		// Gira só o modelo 3D (3ª pessoa) para a direção do dash/slide, sem mexer no heading do ator
-		// (assim a câmera não gira). Roda depois do Update do jogador, a cada frame.
+		// Rotates only the 3D model (third person) toward the dash/slide direction without touching the actor's heading
+		// (so the camera doesn't turn). Runs after the player's Update, every frame.
 		void ApplyFacing(RE::PlayerCharacter* a_player, float a_delta)
 		{
 			const auto& s = GetSettings();
@@ -243,7 +243,7 @@ namespace DM::Movement
 				g_yawOffset = 0.f;
 				return;
 			}
-			// heading do ator (0 = +Y, horário) e frente atual do modelo
+			// actor heading (0 = +Y, clockwise) and the model's current forward
 			const float a = a_player->GetAngleZ();
 			const V2    heading{ std::sin(a), std::cos(a) };
 			auto&       R = root->local.rotate;
@@ -260,7 +260,7 @@ namespace DM::Movement
 			if (s.faceMoveDirection && face.Len() > 0.5f) {
 				target = angleBetween(heading, face.Norm());
 			}
-			// suaviza (~0,08 s)
+			// smoothing (~0.08 s)
 			float diff = target - g_yawOffset;
 			while (diff > 3.14159265f) diff -= 6.2831853f;
 			while (diff < -3.14159265f) diff += 6.2831853f;
@@ -269,7 +269,7 @@ namespace DM::Movement
 				g_yawOffset = 0.f;
 			}
 
-			// quanto o modelo já está girado em relação ao heading (o jogo pode ou não ter resetado)
+			// how far the model is already rotated from the heading (the game may or may not have reset it)
 			const float current = angleBetween(heading, model);
 			const float delta = g_yawOffset - current;
 			if (std::abs(delta) < 1e-4f) {
@@ -285,15 +285,15 @@ namespace DM::Movement
 			root->Update(ctx);
 		}
 
-		// ---------- animação do slide (thread principal) ----------
-		// O slide físico começa na hora; a animação depende do grafo sair do dodge/sprint e entrar no
-		// agachado. Isso nem sempre aceita no primeiro frame, então tentamos de novo por alguns frames.
-		std::atomic<bool> g_dodgeActive{ false };   // TKDodge enviado e ainda sem TKDR_DodgeEnd
-		std::atomic<int>  g_slideEnforceReq{ 0 };   // 1 = slide começou, 2 = slide começou vindo do dash
-		float             g_enforceTime{ 0.f };     // tempo restante tentando
+		// ---------- slide animation (main thread) ----------
+		// The physical slide starts immediately; the animation depends on the graph leaving dodge/sprint and entering
+		// sneak. That isn't always accepted on the first frame, so we retry for a few frames.
+		std::atomic<bool> g_dodgeActive{ false };   // TKDodge sent and no TKDR_DodgeEnd yet
+		std::atomic<int>  g_slideEnforceReq{ 0 };   // 1 = slide started, 2 = slide started from a dash
+		float             g_enforceTime{ 0.f };     // retry time left
 		bool              g_enforceDodge{ false };
 		int               g_enforceTries{ 0 };
-		bool              g_sneakStartOk{ false };  // o grafo já aceitou um SneakStart neste slide
+		bool              g_sneakStartOk{ false };  // the graph already accepted a SneakStart in this slide
 		float             g_dodgeAge{ 99.f };
 		std::atomic<bool> g_dodgeNew{ false };
 		bool              g_airDashAnimOn{ false };
@@ -308,9 +308,9 @@ namespace DM::Movement
 					const std::string_view tag = a_event->tag.c_str();
 					if (tag == "TKDR_DodgeEnd"sv) {
 						g_dodgeActive = false;
-						Log("[diag] grafo: TKDR_DodgeEnd");
+						Log("[diag] graph: TKDR_DodgeEnd");
 					} else if (tag == "TKDR_DodgeStart"sv) {
-						Log("[diag] grafo: TKDR_DodgeStart");
+						Log("[diag] graph: TKDR_DodgeStart");
 					}
 				}
 				return RE::BSEventNotifyControl::kContinue;
@@ -323,14 +323,14 @@ namespace DM::Movement
 			const auto& s = GetSettings();
 			if (--g_sinkTimer <= 0) {
 				g_sinkTimer = 60;
-				a_player->AddAnimationGraphEventSink(&g_graphSink);  // não duplica; refaz após troca de 3D/câmera
+				a_player->AddAnimationGraphEventSink(&g_graphSink);  // no duplicates; re-added after a 3D/camera change
 			}
 			if (g_dodgeNew.exchange(false)) {
 				g_dodgeAge = 0.f;
 			}
 			g_dodgeAge += a_delta;
 			if (g_dodgeAge > 1.5f) {
-				g_dodgeActive = false;  // segurança caso o evento de fim não chegue
+				g_dodgeActive = false;  // safety in case the end event never arrives
 			}
 
 			if (const int req = g_slideEnforceReq.exchange(0); req != 0) {
@@ -355,7 +355,7 @@ namespace DM::Movement
 			if (g_enforceDodge && !s.dashCancelEvent.empty()) {
 				if (g_dodgeActive.load()) {
 					const bool ok = a_player->NotifyAnimationGraph(RE::BSFixedString(s.dashCancelEvent.c_str()));
-					Log(std::format("[diag] slide: '{}' -> {} (tentativa {})", s.dashCancelEvent, ok, g_enforceTries));
+					Log(std::format("[diag] slide: '{}' -> {} (try {})", s.dashCancelEvent, ok, g_enforceTries));
 				} else {
 					g_enforceDodge = false;
 				}
@@ -363,22 +363,22 @@ namespace DM::Movement
 			bool graphSneak = false;
 			a_player->GetGraphVariableBool("IsSneaking"sv, graphSneak);
 			if (!state->IsSneaking() || !graphSneak) {
-				// força o agachado (o jogo recusa agachar durante o sprint/dodge)
+				// force sneak (the game refuses to sneak during sprint/dodge)
 				state->actorState1.sneaking = 1;
 				if (g_sneakStartOk) {
-					return;  // já aceito: não reenvia (só mantém a marca de agachado)
+					return;  // already accepted: don't resend (only keep the sneak flag)
 				}
 				const bool ok = a_player->NotifyAnimationGraph("SneakStart"sv);
 				g_sneakStartOk = ok;
-				Log(std::format("[diag] slide: forçando agachar (sneak={} grafo={}) SneakStart -> {} (tentativa {})",
+				Log(std::format("[diag] slide: forcing sneak (sneak={} graph={}) SneakStart -> {} (try {})",
 					state->IsSneaking(), graphSneak, ok, g_enforceTries));
 			} else if (!g_enforceDodge) {
-				g_enforceTime = 0.f;  // pronto
+				g_enforceTime = 0.f;  // done
 			}
 		}
 
-		// Agachar segurando: a fonte da verdade é a tecla estar segurada. Soltou e o jogo continua
-		// agachado (toque rápido, toggle vanilla recusado, agachado forçado pelo slide) -> levanta à força.
+		// Hold-to-crouch: the key being held is the source of truth. If it was released and the game is still
+		// sneaking (quick tap, vanilla toggle refused, sneak forced by the slide) -> force standing up.
 		float g_unsneakTimer{ 0.f };
 		int   g_unsneakTries{ 0 };
 
@@ -393,18 +393,18 @@ namespace DM::Movement
 			}
 			g_unsneakTimer += a_delta;
 			if (g_unsneakTimer < 0.05f) {
-				return;  // dá um frame ou dois para o toggle normal do jogo levantar
+				return;  // give the game's normal toggle a frame or two to stand up
 			}
 			state->actorState1.sneaking = 0;
 			const bool ok = a_player->NotifyAnimationGraph("SneakStop"sv);
 			if (++g_unsneakTries <= 3 || g_unsneakTries % 30 == 0) {
-				Log(std::format("[diag] Ctrl solto mas ainda agachado: levantando (SneakStop -> {}, tentativa {})", ok, g_unsneakTries));
+				Log(std::format("[diag] Ctrl released but still sneaking: standing up (SneakStop -> {}, try {})", ok, g_unsneakTries));
 			}
 		}
 
-		// Slide longo: a animação (SprintSlide) tem ~1,18 s e termina "levantando" (anotação Recovery em
-		// ~0,78 s). Depois de SlideAnimHoldTime no slide, congelamos a pose: o Update da animação do
-		// jogador roda com delta 0 até o slide acabar.
+		// Long slide: the animation (SprintSlide) is ~1.18 s and ends "getting up" (Recovery annotation at
+		// ~0.78 s). After SlideAnimHoldTime in the slide we freeze the pose: the player's animation Update
+		// runs with delta 0 until the slide ends.
 		float g_slideAnimAge{ 0.f };
 		bool  g_holdPose{ false };
 
@@ -415,7 +415,7 @@ namespace DM::Movement
 				g_slideAnimAge += a_delta;
 				const bool hold = g_slideAnimAge >= s.slideAnimHoldTime;
 				if (hold && !g_holdPose) {
-					Log("[diag] slide: pose congelada");
+					Log("[diag] slide: pose frozen");
 				}
 				g_holdPose = hold;
 			} else {
@@ -441,7 +441,7 @@ namespace DM::Movement
 				ProbeGround(a_this);
 				WatchParkour(a_this);
 				if (static_cast<Mode>(g_modePublic.load()) == Mode::kSlide && a_this->AsActorState()->IsSprinting()) {
-					StopSprint(a_this);  // segurar o sprint não interrompe o slide
+					StopSprint(a_this);  // holding sprint doesn't interrupt the slide
 				}
 				EnforceSlideAnim(a_this, a_delta);
 				SyncHeldCrouch(a_this, a_delta);
@@ -458,13 +458,13 @@ namespace DM::Movement
 		std::atomic<bool>  g_slidePreset{ false };
 		std::atomic<bool>  g_sprintSlide{ false };
 
-		// Dispara um evento do behavior graph do jogador na thread principal (vazio = nada).
+		// Sends an event to the player's behavior graph on the main thread (empty = nothing).
 		void SendAnimEvent(const std::string& a_event)
 		{
 			if (a_event.empty()) {
 				return;
 			}
-			Log(std::format("anim evento '{}'", a_event));
+			Log(std::format("anim event '{}'", a_event));
 			SKSE::GetTaskInterface()->AddTask([a_event]() {
 				if (auto p = RE::PlayerCharacter::GetSingleton()) {
 					p->NotifyAnimationGraph(RE::BSFixedString(a_event.c_str()));
@@ -472,7 +472,7 @@ namespace DM::Movement
 			});
 		}
 
-		// Marca o slide num actor value do jogador (padrão Variable10) para o OAR trocar a animação.
+		// Flags the slide in a player actor value (Variable10 by default) so OAR can swap animations.
 		void SetAnimFlag(float a_value)
 		{
 			const int av = GetSettings().slideActorValue;
@@ -486,8 +486,8 @@ namespace DM::Movement
 			});
 		}
 
-		// Desarmado com os punhos levantados a pose de braços do jogo briga com a animação do slide:
-		// guarda os punhos ao começar o slide (e, se configurado, levanta de novo ao terminar).
+		// Unarmed with fists raised, the game's arm pose fights the slide animation:
+		// lower the fists when the slide starts (and, if configured, raise them again when it ends).
 		std::atomic<bool> g_fistsSheathed{ false };
 
 		void SetSlideFlag(bool a_on)
@@ -508,11 +508,11 @@ namespace DM::Movement
 					if (p->AsActorState()->IsWeaponDrawn() && unarmed) {
 						p->DrawWeaponMagicHands(false);
 						g_fistsSheathed = true;
-						Log("slide: punhos guardados (desarmado)");
+						Log("slide: fists lowered (unarmed)");
 					}
 				} else if (g_fistsSheathed.exchange(false) && redraw) {
 					p->DrawWeaponMagicHands(true);
-					Log("slide: punhos levantados de novo");
+					Log("slide: fists raised again");
 				}
 			});
 		}
@@ -522,13 +522,13 @@ namespace DM::Movement
 			SKSE::GetTaskInterface()->AddTask([a_msg]() { RE::SendHUDMessage::ShowHUDMessage(a_msg, nullptr, true); });
 		}
 
-		// ---------- direção ----------
+		// ---------- direction ----------
 		V2 Heading(RE::PlayerCharacter* a_player)
 		{
 			if (GetSettings().directionSource == 0) {
 				if (auto cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) {
 					const auto& r = cam->cameraRoot->world.rotate;
-					V2 f{ r.entry[0][1], r.entry[1][1] };  // eixo Y local (frente) no mundo
+					V2 f{ r.entry[0][1], r.entry[1][1] };  // local Y axis (forward) in world space
 					if (f.Len() > 0.05f) {
 						return f.Norm();
 					}
@@ -538,7 +538,7 @@ namespace DM::Movement
 			return { std::sin(a), std::cos(a) };
 		}
 
-		// direção do analógico/WASD no mundo; retorna {0,0} sem input
+		// stick/WASD direction in world space; returns {0,0} with no input
 		V2 InputDir(RE::PlayerCharacter* a_player)
 		{
 			auto controls = RE::PlayerControls::GetSingleton();
@@ -555,7 +555,7 @@ namespace DM::Movement
 			return (right * in.x + fwd * in.y).Norm();
 		}
 
-		// velocidade vertical que mantém o movimento colado na superfície (rampa)
+		// vertical speed that keeps the movement glued to the surface (slope)
 		float TangentVz(V2 a_h, const V3& a_n)
 		{
 			const float nz = std::max(a_n.z, 0.3f);
@@ -580,13 +580,13 @@ namespace DM::Movement
 			return base > 0 ? base + Perks::BonusCharges() : 0;
 		}
 
-		// ---------- custos ----------
+		// ---------- costs ----------
 		bool TrySpendCharge(RE::PlayerCharacter* a_player)
 		{
 			const auto& s = GetSettings();
 			if (s.maxCharges > 0 && g_state.charges < 1.f) {
 				if (s.notifyOutOfCharges) {
-					Notify("Sem estamina de movimento");
+					Notify("Out of movement stamina");
 				}
 				return false;
 			}
@@ -594,7 +594,7 @@ namespace DM::Movement
 				auto av = a_player->AsActorValueOwner();
 				if (av->GetActorValue(RE::ActorValue::kStamina) < s.skyrimStaminaCostPerCharge) {
 					if (s.notifyOutOfCharges) {
-						Notify("Estamina insuficiente");
+						Notify("Not enough stamina");
 					}
 					return false;
 				}
@@ -611,7 +611,7 @@ namespace DM::Movement
 			return true;
 		}
 
-		// Faz o cálculo de dano de queda começar do ponto mais alto atual.
+		// Makes the fall damage calculation start from the current highest point.
 		void RefreshFallStart(RE::PlayerCharacter* a_player, RE::bhkCharacterController* a_ctrl, bool a_force)
 		{
 			if (!GetSettings().preventFallDamage) {
@@ -624,7 +624,7 @@ namespace DM::Movement
 			}
 		}
 
-		// ---------- ações ----------
+		// ---------- actions ----------
 		void StartSlide(float a_speed, V2 a_dir)
 		{
 			const auto& s = GetSettings();
@@ -634,7 +634,7 @@ namespace DM::Movement
 			g_state.mode = Mode::kSlide;
 			const float pm = Perks::SpeedMult();  // Stamina Mastery II
 			g_state.hVel = a_dir.Norm() * std::min(a_speed * pm, s.slideMaxSpeed * pm);
-			Log(std::format("slide inicio v={:.2f}", a_speed));
+			Log(std::format("slide start v={:.2f}", a_speed));
 		}
 
 		void EnterAir(V2 a_h, float a_vz)
@@ -653,7 +653,7 @@ namespace DM::Movement
 			g_state.dashCooldown = s.dashCooldown;
 			const V2 exitVel = g_state.dashDir * (g_state.dashStartedInAir ? s.airDashExitSpeed : s.dashExitSpeed);
 			if (a_grounded && g_crouchHeld.load()) {
-				// segurando agachar quando o dash termina: emenda direto no slide
+				// holding crouch when the dash ends: chain straight into a slide
 				StartSlide(s.dashSpeed * s.dashSlideSpeedMult, g_state.dashDir);
 			} else if (a_grounded) {
 				g_state.mode = Mode::kGroundCarry;
@@ -663,7 +663,7 @@ namespace DM::Movement
 			}
 		}
 
-		// pulo durante o dash: o "dash-jump" do Deadlock
+		// jump during the dash: Deadlock's "dash-jump"
 		void DoDashJump(float a_vanillaVz)
 		{
 			const auto& s = GetSettings();
@@ -672,13 +672,13 @@ namespace DM::Movement
 			const char* kind;
 			if (t < s.dashJumpWindowStart) {
 				h = s.dashExitSpeed + (s.dashJumpHorizontalSpeed - s.dashExitSpeed) * s.earlyDashJumpMult;
-				kind = "cedo (jump-dash)";
+				kind = "early (jump-dash)";
 			} else if (t <= s.dashJumpWindowEnd) {
 				h = s.dashJumpHorizontalSpeed;
-				kind = "perfeito";
+				kind = "perfect";
 			} else {
 				h = s.dashExitSpeed;
-				kind = "atrasado";
+				kind = "late";
 			}
 			g_state.sinceDashEnd = 0.f;
 			g_state.dashCooldown = s.dashCooldown;
@@ -686,26 +686,26 @@ namespace DM::Movement
 			Log(std::format("dash-jump {} t={:.2f}", kind, t));
 		}
 
-		// pulo avançado (Deadlock): pulo na janela logo depois de um dash no chão.
-		// Lança para frente mais rápido que o dash e mais alto que um pulo normal.
+		// advanced jump (Deadlock): a jump in the window right after a ground dash.
+		// Launches forward faster than the dash and higher than a normal jump.
 		void DoAdvancedJump(RE::PlayerCharacter* a_player, RE::bhkCharacterController* a_ctrl, float a_vanillaVz)
 		{
 			const auto& s = GetSettings();
 			V2          dir = g_state.dashDir.Len() > 0.5f ? g_state.dashDir : Heading(a_player);
 			if (const V2 in = InputDir(a_player); in.Len() > 0.f && in.Dot(dir) > 0.f) {
-				dir = in;  // dá para mirar um pouco, desde que seja para frente
+				dir = in;  // can be aimed a little, as long as it's forward
 			}
 			g_state.groundDashAge = -1.f;
-			g_state.sinceDashEnd = 10.f;  // não emenda em dash-slide
+			g_state.sinceDashEnd = 10.f;  // don't chain into a dash-slide
 			const float hs = s.advJumpHorizontalSpeed * Perks::SpeedMult();
 			EnterAir(dir * hs, std::max(a_vanillaVz, s.advJumpVerticalSpeed));
 			Perks::OnAdvancedJump();
 			RefreshFallStart(a_player, a_ctrl, true);
 			g_fxEvents.fetch_or(Fx::kAirJump);
-			Log(std::format("PULO AVANÇADO h={:.1f} vz={:.1f} (perk x{:.2f})", hs, s.advJumpVerticalSpeed, Perks::SpeedMult()));
+			Log(std::format("ADVANCED JUMP h={:.1f} vz={:.1f} (perk x{:.2f})", hs, s.advJumpVerticalSpeed, Perks::SpeedMult()));
 		}
 
-		// pulo durante o slide/momentum: mantém a velocidade horizontal
+		// jump during slide/momentum: keeps the horizontal speed
 		void DoMomentumJump(float a_vanillaVz)
 		{
 			const auto& s = GetSettings();
@@ -739,7 +739,7 @@ namespace DM::Movement
 			}
 			EnterAir(h, s.airJumpVerticalSpeed);
 			RefreshFallStart(a_player, a_ctrl, true);
-			Log("pulo duplo");
+			Log("double jump");
 			g_fxEvents.fetch_or(Fx::kAirJump);
 			SendAnimEvent(s.airJumpEvent);
 			return true;
@@ -752,7 +752,7 @@ namespace DM::Movement
 				return false;
 			}
 			if (s.noDashWhileCrouched && (g_state.mode == Mode::kSlide || a_player->IsSneaking() || g_crouchHeld.load())) {
-				return false;  // sem dash deslizando ou agachado
+				return false;  // no dashing while sliding or crouched
 			}
 			if (!a_grounded && g_state.airDashesUsed >= s.maxAirDashes) {
 				return false;
@@ -775,15 +775,15 @@ namespace DM::Movement
 			g_state.dashDir = dir;
 			const bool airAnim = !a_grounded && s.airDashAnimValue > 0.f && s.slideActorValue >= 0;
 			{
-				// evento de animação conforme a direção do dash em relação à câmera/personagem
+				// animation event based on the dash direction relative to the camera/character
 				const V2    fwd = Heading(a_player);
 				const V2    right{ fwd.y, -fwd.x };
 				const float f = dir.Dot(fwd), r = dir.Dot(right);
 				if (airAnim) {
-					// dash aéreo: animação de mergulho via OAR (marca no actor value), sem o rolamento do TK Dodge
-					// (a marca é ligada no hook de física)
+					// air dash: dive animation through OAR (actor value flag), without TK Dodge's roll
+					// (the flag is set in the physics hook)
 				} else if (s.dashAlwaysForwardAnim) {
-					SendAnimEvent(s.dashEventForward);  // o modelo é virado para a direção do dash
+					SendAnimEvent(s.dashEventForward);  // the model is turned toward the dash direction
 				} else if (std::abs(f) >= std::abs(r)) {
 					SendAnimEvent(f >= 0.f ? s.dashEventForward : s.dashEventBack);
 				} else {
@@ -800,7 +800,7 @@ namespace DM::Movement
 			g_state.groundDashAge = a_grounded ? 0.f : -1.f;
 			g_state.hVel = dir * ((a_grounded ? s.dashSpeed : s.airDashSpeed) * Perks::SpeedMult());
 			g_state.vz = 0.f;
-			Log(a_grounded ? "dash" : "dash aereo");
+			Log(a_grounded ? "dash" : "air dash");
 			return true;
 		}
 
@@ -823,7 +823,7 @@ namespace DM::Movement
 			return false;
 		}
 
-		// ---------- diagnóstico (DebugLog) ----------
+		// ---------- diagnostics (DebugLog) ----------
 		std::atomic<std::uint32_t> g_diagCalls[3]{};
 		std::atomic<std::uint32_t> g_diagPlayer[3]{};
 		std::atomic<std::uint32_t> g_diagMismatchLogged{ 0 };
@@ -859,7 +859,7 @@ namespace DM::Movement
 				c[i] = g_diagCalls[i].exchange(0);
 				p[i] = g_diagPlayer[i].exchange(0);
 			}
-			std::string extra = "sem player/ctrl";
+			std::string extra = "no player/ctrl";
 			if (auto player = RE::PlayerCharacter::GetSingleton()) {
 				if (auto ctrl = player->GetCharController()) {
 					const V3 ov = Load(ctrl->outVelocity), iv = Load(ctrl->initialVelocity), vm = Load(ctrl->velocityMod);
@@ -879,8 +879,8 @@ namespace DM::Movement
 				g_diagWritten.x, g_diagWritten.y, g_diagWritten.z, extra);
 		}
 
-		// ---------- passo principal ----------
-		// Chamado depois da física do estado (bhkCharacterState vfunc 0x08) já ter calculado ctrl->outVelocity.
+		// ---------- main step ----------
+		// Called after the state's physics (bhkCharacterState vfunc 0x08) has already computed ctrl->outVelocity.
 		void OnStateUpdate(Kind a_kind, RE::PlayerCharacter* player, RE::bhkCharacterController* ctrl)
 		{
 			g_diagPlayer[static_cast<int>(a_kind)]++;
@@ -890,7 +890,7 @@ namespace DM::Movement
 			const auto& s = GetSettings();
 			auto&       st = g_state;
 
-			// passo muito distante do anterior (menu, loading, nado...) => recomeça limpo
+			// step far from the previous one (menu, loading, swimming...) => start clean
 			const auto now = std::chrono::steady_clock::now();
 			if (g_resetRequested.exchange(false) ||
 				st.lastStep.time_since_epoch().count() == 0 ||
@@ -903,7 +903,7 @@ namespace DM::Movement
 
 			if (IsBlocked(player)) {
 				if (g_pendingDash || g_pendingCrouch || g_pendingJump) {
-					Log("[diag] input descartado: IsBlocked (montado/nadando/killmove/ragdoll/arma)");
+					Log("[diag] input dropped: IsBlocked (mounted/swimming/killmove/ragdoll/weapon)");
 				}
 				st.mode = Mode::kNone;
 				g_jumpLock = false;
@@ -927,9 +927,9 @@ namespace DM::Movement
 			const V3 n = SurfaceNormal(ctrl);
 			const float surfAngle = std::acos(std::clamp(n.z, -1.f, 1.f)) * 57.29578f;
 
-			// ---- "magnetismo" ao chão (slide / dash no chão / momentum) ----
-			// Rampas íngremes (até StickMaxAngle) o controlador do jogo trata como "sem apoio", e em
-			// lombadas o personagem decola. Nesses casos seguimos tratando como chão e puxamos para baixo.
+			// ---- ground "magnetism" (slide / ground dash / momentum) ----
+			// The game's controller treats steep slopes (up to StickMaxAngle) as "unsupported", and on
+			// bumps the character takes off. In those cases we keep treating it as ground and pull down.
 			if (rawGrounded) {
 				st.sinceGround = 0.f;
 				st.lastGroundAngle = surfAngle;
@@ -942,15 +942,15 @@ namespace DM::Movement
 				st.sinceJump = std::min(st.sinceJump + dt, 10.f);
 			}
 			bool stuck = false;
-			bool gapPull = false;  // no chão para o jogo, mas a sonda vê um vão sob os pés: puxa antes de decolar
-			// raycast da thread principal: chão logo abaixo dos pés (e não íngreme demais)
+			bool gapPull = false;  // grounded for the game, but the probe sees a gap under the feet: pull before taking off
+			// main-thread raycast: ground right below the feet (and not too steep)
 			const float probeDist = g_probeDist.load();
 			const float probeAngle = std::acos(std::clamp(g_probeNz.load(), -1.f, 1.f)) * 57.29578f;
 			const bool  probeNear = probeDist >= 0.f && probeDist < s.stickProbeDist && probeAngle < s.stickMaxAngle;
 			{
-				// andando normal também gruda (desde que não tenha pulado agora e não esteja subindo)
-				// (sem checar vz: em terreno irregular a lombada joga o personagem para cima)
-				// subindo (escada, rampa acima: o jogo manda vz > 0) nunca puxa para baixo andando, senão trava o passo
+				// normal walking also sticks (as long as we didn't just jump and aren't going up)
+				// (no vz check: on rough terrain bumps throw the character upward)
+				// going up (stairs, uphill: the game asks for vz > 0) never pulls down while walking, or the step gets stuck
 				const bool walkStick = s.stickWhileWalking && st.mode == Mode::kNone && st.sinceJump > 0.6f && vanilla.z <= s.stickWalkMaxUpVz && actual.z <= s.stickWalkMaxUpVz;
 				const bool stickMode = walkStick || st.mode == Mode::kSlide || st.mode == Mode::kGroundCarry || (st.mode == Mode::kDash && !st.dashStartedInAir);
 				if (!rawGrounded && s.stickEnabled && a_kind == Kind::kInAir && stickMode && !g_pendingJump.load()) {
@@ -959,12 +959,12 @@ namespace DM::Movement
 					const bool grace = st.sinceGround < s.stickGraceTime && st.lastGroundAngle < s.stickMaxAngle;
 					stuck = (steepContact || probeNear || grace) && st.stickBlock <= 0.f;
 				}
-				// andando: o "vão" só puxa descendo (degraus e quinas de escada enganam a sonda na subida)
+				// walking: the "gap" only pulls going down (stair steps and edges fool the probe going up)
 				const bool gapAllowed = st.mode != Mode::kNone || actual.z < -0.5f;
 				if (rawGrounded && s.stickEnabled && stickMode && gapAllowed && !g_pendingJump.load() && probeNear && probeDist > s.stickGapMin) {
 					gapPull = true;
 				}
-				// segurança: se 'grudado' mas sem cair de verdade (preso numa quina, flutuando), solta por um tempo
+				// safety: if 'stuck' but not really falling (caught on an edge, floating), release for a while
 				st.stickBlock = std::max(0.f, st.stickBlock - dt);
 				if (stuck && !probeNear && actual.z > -1.f) {
 					st.hoverTime += dt;
@@ -972,7 +972,7 @@ namespace DM::Movement
 						st.stickBlock = 0.6f;
 						st.hoverTime = 0.f;
 						stuck = false;
-						Log("[diag] magnetismo solto (sem chão de verdade)");
+						Log("[diag] magnetism released (no real ground)");
 					}
 				} else {
 					st.hoverTime = 0.f;
@@ -982,16 +982,16 @@ namespace DM::Movement
 			st.stickLogTimer -= dt;
 			if ((stuck || gapPull) && st.stickLogTimer <= 0.f) {
 				st.stickLogTimer = 0.5f;
-				Log(std::format("[diag] magnetismo{}: modo={} angulo={:.1f} vz={:.2f} sonda={:.0f} ({:.0f} graus)", gapPull ? " (vão)" : "", ModeName(st.mode), surfAngle, actual.z, probeDist, probeAngle));
+				Log(std::format("[diag] magnetism{}: mode={} angle={:.1f} vz={:.2f} probe={:.0f} ({:.0f} deg)", gapPull ? " (gap)" : "", ModeName(st.mode), surfAngle, actual.z, probeDist, probeAngle));
 			}
-			// ---- timers / estamina ----
+			// ---- timers / stamina ----
 			st.dashCooldown = std::max(0.f, st.dashCooldown - dt);
 			st.sinceDashEnd += dt;
 			if (s.maxCharges > 0 && (grounded || s.regenInAir)) {
 				st.charges = std::min(static_cast<float>(MaxCharges()), st.charges + dt / s.chargeRegenTime * Perks::RegenMult());
 			}
 
-			// ---- transições chão/ar ----
+			// ---- ground/air transitions ----
 			if (grounded && !st.wasGrounded) {
 				st.airJumpsUsed = 0;
 				st.airDashesUsed = 0;
@@ -1004,7 +1004,7 @@ namespace DM::Movement
 						st.mode = Mode::kGroundCarry;
 					}
 				} else if (st.mode == Mode::kNone && s.landIntoSlideWhenCrouching) {
-					// pulo normal aterrissando agachado e rápido também vira slide
+					// a normal jump landing crouched and fast also becomes a slide
 					const V2 act{ actual.x, actual.y };
 					if (g_crouchHeld.load() && act.Len() >= s.slideMinStartSpeed) {
 						StartSlide(act.Len(), act);
@@ -1012,51 +1012,51 @@ namespace DM::Movement
 				}
 			} else if (!grounded && st.wasGrounded) {
 				if (st.mode == Mode::kSlide || st.mode == Mode::kGroundCarry) {
-					EnterAir(st.hVel, actual.z);  // saiu de uma borda com momentum
+					EnterAir(st.hVel, actual.z);  // left a ledge with momentum
 				}
 			}
 			st.wasGrounded = grounded;
 
-			// ---- inputs pendentes ----
+			// ---- pending inputs ----
 			const bool jumpPressed = g_pendingJump.exchange(false);
 
-			// fim de escalada segurando agachar para a frente do que foi escalado: slide na velocidade máxima
+			// climb ended while holding crouch toward the front of what was climbed: slide at max speed
 			if (g_parkourEnded.exchange(false) && s.parkourSlideEnabled && g_crouchHeld.load() && st.mode != Mode::kSlide) {
 				const V2 climb{ g_climbX.load(), g_climbY.load() };
 				V2       dir = InputDir(player);
 				if (dir.Len() < 0.1f) {
-					dir = climb;  // sem direção apertada: segue em frente
+					dir = climb;  // no direction pressed: keep going forward
 				}
 				const float dot = dir.Dot(climb);
 				if (dot >= s.parkourSlideMinDot) {
 					StartSlide(s.slideMaxSpeed, dir);
-					Log(std::format("[parkour] slide após escalada (dot={:.2f})", dot));
+					Log(std::format("[parkour] slide after climb (dot={:.2f})", dot));
 				} else {
-					Log(std::format("[parkour] escalada terminou, direção não é para frente (dot={:.2f})", dot));
+					Log(std::format("[parkour] climb ended, direction is not forward (dot={:.2f})", dot));
 				}
 			}
 
 			if (g_pendingDash.exchange(false)) {
 				const bool ok = TryStartDash(player, ctrl, grounded);
-				Log(std::format("[diag] dash pedido no hook: ok={} grounded={} mode={} cooldown={:.2f} charges={:.2f}",
+				Log(std::format("[diag] dash requested in hook: ok={} grounded={} mode={} cooldown={:.2f} charges={:.2f}",
 					ok, grounded, ModeName(st.mode), st.dashCooldown, st.charges));
 			}
 
 			if (g_pendingCrouch.exchange(false)) {
-				Log(std::format("[diag] agachar no hook: grounded={} mode={} |vel|={:.2f} sprint={}",
+				Log(std::format("[diag] crouch in hook: grounded={} mode={} |vel|={:.2f} sprint={}",
 					grounded, ModeName(st.mode), std::sqrt(actual.x * actual.x + actual.y * actual.y), player->AsActorState()->IsSprinting()));
 				if (st.mode == Mode::kDash) {
 					if (grounded) {
-						// dash-slide: Ctrl durante o dash cancela em slide
+						// dash-slide: Ctrl during the dash cancels into a slide
 						st.sinceDashEnd = 0.f;
 						st.dashCooldown = s.dashCooldown;
 						StartSlide(s.dashSpeed * s.dashSlideSpeedMult, st.dashDir);
 					} else {
-						// dash cancel no ar
+						// dash cancel in the air
 						EndDash(false, actual);
 					}
 				} else if (st.mode == Mode::kSlide) {
-					st.mode = Mode::kGroundCarry;  // apertar de novo encerra o slide
+					st.mode = Mode::kGroundCarry;  // pressing again ends the slide
 				} else if (grounded) {
 					const V2 act{ actual.x, actual.y };
 					V2       dir = act.Len() > 0.5f ? act.Norm() : InputDir(player);
@@ -1074,28 +1074,28 @@ namespace DM::Movement
 					} else if (speed >= s.slideMinStartSpeed) {
 						StartSlide(std::max(speed, s.runSlideStartSpeed), dir);
 					} else if (s.slideSlopeEnabled && surfAngle >= s.slideSlopeMinAngleDown) {
-						// rampa a favor de para onde o jogador vai: o slide sempre sai, mesmo devagar
+						// slope going the way the player is heading: the slide always starts, even when slow
 						const V2 down = V2{ n.x, n.y }.Norm();
 						V2       want = act.Len() > 0.5f ? act.Norm() : InputDir(player);
 						if (want.Len() < 1e-3f) {
 							want = Heading(player);
 						}
 						if (down.Len() > 0.5f && want.Norm().Dot(down) > s.slideDownhillMinDot) {
-							Log(std::format("[diag] slide na descida: angulo={:.1f}", surfAngle));
+							Log(std::format("[diag] downhill slide: angle={:.1f}", surfAngle));
 							StartSlide(std::max(speed, s.slideDownhillStartSpeed), want);
 						}
 					}
 				}
 			}
 
-			g_sprintSlide = false;  // só vale para o aperto de agachar deste passo
+			g_sprintSlide = false;  // only applies to this step's crouch press
 
 			if ((s.slideEndsOnCrouchRelease || s.crouchIsHold) && st.mode == Mode::kSlide && !g_crouchHeld.load()) {
 				st.mode = Mode::kGroundCarry;
 			}
 
-			// ---- pulos ----
-			// janela do pulo avançado: AdvJumpDelay s depois de um dash no chão, dura AdvJumpWindow s
+			// ---- jumps ----
+			// advanced jump window: AdvJumpDelay s after a ground dash, lasts AdvJumpWindow s
 			if (st.groundDashAge >= 0.f) {
 				st.groundDashAge += dt;
 				if (st.groundDashAge > s.advJumpDelay + s.advJumpWindow || st.mode == Mode::kAir) {
@@ -1103,7 +1103,7 @@ namespace DM::Movement
 				}
 			}
 			const bool advWindow = s.advJumpEnabled && st.groundDashAge >= s.advJumpDelay;
-			// durante o dash no chão (até a animação acabar) nenhum outro pulo vale; slide libera
+			// during the ground dash (until the animation ends) no other jump is allowed; a slide unlocks it
 			const bool jumpLock = s.advJumpEnabled && !advWindow && !st.dashStartedInAir &&
 			                      (st.mode == Mode::kDash || (st.mode == Mode::kGroundCarry && st.sinceDashEnd < s.dashAnimLockTime));
 			g_advWindow = advWindow;
@@ -1112,12 +1112,12 @@ namespace DM::Movement
 				if (TrySpendCharge(player)) {
 					DoAdvancedJump(player, ctrl, std::max(vanilla.z, 0.f));
 				} else {
-					Log("pulo avançado sem estamina");
+					Log("advanced jump: no stamina");
 				}
 			} else if (jumpLock && (jumpPressed || a_kind == Kind::kJumping)) {
-				Log("pulo bloqueado (dash tocando, fora da janela)");
+				Log("jump blocked (dash playing, outside the window)");
 			} else if (a_kind == Kind::kJumping && (st.mode == Mode::kDash || st.mode == Mode::kSlide || st.mode == Mode::kGroundCarry)) {
-				// o jogo iniciou um pulo normal: convertemos em dash-jump / slide-jump
+				// the game started a normal jump: we turn it into a dash-jump / slide-jump
 				if (st.mode == Mode::kDash) {
 					DoDashJump(vanilla.z);
 				} else {
@@ -1125,7 +1125,7 @@ namespace DM::Movement
 				}
 			} else if (jumpPressed) {
 				if (grounded) {
-					// fazemos o pulo nós mesmos durante dash/slide (o jogo pode bloquear o pulo agachado)
+					// we do the jump ourselves during dash/slide (the game may block jumping while crouched)
 					if (st.mode == Mode::kDash) {
 						DoDashJump(0.f);
 					} else if (st.mode == Mode::kSlide || (st.mode == Mode::kGroundCarry && st.hVel.Len() > s.slideMinStartSpeed)) {
@@ -1136,13 +1136,13 @@ namespace DM::Movement
 				}
 			}
 
-			// ---- aplicar o modo atual ----
+			// ---- apply the current mode ----
 			V3 out = vanilla;
 			switch (st.mode) {
 			case Mode::kNone:
 				st.haveLastCmd = false;
 				if (stuck || gapPull) {
-					out.z = std::min(out.z, -StickPull(probeNear ? probeDist : -1.f, dt));  // descendo rampa andando: puxa ao chão
+					out.z = std::min(out.z, -StickPull(probeNear ? probeDist : -1.f, dt));  // walking downhill: pull to the ground
 					Store(ctrl->outVelocity, out);
 				}
 				return;  // vanilla
@@ -1176,25 +1176,25 @@ namespace DM::Movement
 						break;
 					}
 					V2 h = st.hVel;
-					// parede: se o Havok nos parou, adotamos a velocidade real
+					// wall: if Havok stopped us, adopt the real velocity
 					const V2 act{ actual.x, actual.y };
 					if (st.haveLastCmd && act.Len() < 0.5f * h.Len() && h.Len() > 1.f) {
 						h = act;
 					}
-					const float iceBlend = Perks::IceBlend();  // Frost Surfer: 0..1 em cima do gelo
+					const float iceBlend = Perks::IceBlend();  // Frost Surfer: 0..1 while on ice
 					const float speedBefore = h.Len();
 					float frictionScale = 1.f;
 					float maxSpeed = s.slideMaxSpeed * Perks::SpeedMult();
 					if (s.slideSlopeEnabled) {
-						// 1) rampa: ângulo pela normal do chão; abaixo do mínimo é ignorada.
-						//    A aceleração (g * sin θ) aponta para baixo da rampa e é somada como vetor:
-						//    a favor acelera, contra freia, de lado curva o slide para o lado que desce.
+						// 1) slope: angle from the ground normal; below the minimum it is ignored.
+						//    The acceleration (g * sin θ) points down the slope and is added as a vector:
+						//    downhill speeds up, uphill slows down, sideways curves the slide toward the downhill side.
 						const float nz = std::clamp(n.z, -1.f, 1.f);
 						const float angle = std::acos(nz) * 57.29578f;
 						const V2    down = V2{ n.x, n.y }.Norm();
 						float       accel = 0.f;
 						float       along = 0.f;
-						// descida (indo a favor) conta a partir de MinAngleDown; subida/lado só a partir de MinAngle
+						// downhill counts from MinAngleDown; uphill/sideways only from MinAngle
 						const bool goingDown = down.Len() > 0.5f && h.Len() > 0.1f && h.Norm().Dot(down) > 0.f;
 						const float minAngle = goingDown ? s.slideSlopeMinAngleDown : s.slideSlopeMinAngle;
 						if (angle >= minAngle && down.Len() > 0.5f) {
@@ -1202,43 +1202,43 @@ namespace DM::Movement
 							h = h + down * (accel * dt);
 							along = h.Len() > 0.1f ? h.Norm().Dot(down) : 0.f;
 							if (s.slideSlopeNoFrictionDownhill && along > 0.f) {
-								frictionScale = 1.f - along;  // totalmente a favor: sem atrito
+								frictionScale = 1.f - along;  // fully downhill: no friction
 							}
 							maxSpeed = std::max(maxSpeed, s.slideSlopeMaxSpeed * Perks::SpeedMult());
 						}
 						st.slopeLogTimer -= dt;
 						if (st.slopeLogTimer <= 0.f) {
 							st.slopeLogTimer = 0.25f;
-							Log(std::format("[diag] slide rampa: angulo={:.1f} accel={:.2f} a_favor={:.2f} atrito={:.2f} v={:.2f}",
+							Log(std::format("[diag] slide slope: angle={:.1f} accel={:.2f} along={:.2f} friction={:.2f} v={:.2f}",
 								angle, accel, along, frictionScale, h.Len()));
 						}
 					} else {
-						// modo antigo: componente horizontal de g projetada no plano, sem limiar
+						// legacy mode: horizontal component of g projected on the plane, no threshold
 						const float g = s.slideGravity * s.slideSlopeMult;
 						h = h + V2{ n.x * n.z, n.y * n.z } * (g * dt);
 					}
-					// 2) atrito: constante + proporcional à velocidade
+					// 2) friction: constant + proportional to speed
 					float speed = h.Len();
 					speed -= (s.slideFriction + s.slideFrictionLinear * speed) * frictionScale * dt;
 					if (iceBlend > 0.f && speed < speedBefore) {
-						speed += (speedBefore - speed) * iceBlend;  // no gelo: nenhuma desaceleração (atrito nem subida)
+						speed += (speedBefore - speed) * iceBlend;  // on ice: no slowdown at all (neither friction nor uphill)
 					}
 					speed = std::clamp(speed, 0.f, maxSpeed);
 					h = h.Norm() * speed;
-					// 3) leve controle de direção
+					// 3) light steering
 					if (const V2 dir = InputDir(player); dir.Len() > 0.f && dir.Dot(h.Norm()) > -0.2f) {
 						h = RotateTowards(h, dir, s.slideSteerDegPerSec * 0.0174533f * dt);
 					}
 					st.hVel = h;
 					if (speed <= s.slideEndSpeed) {
 						st.mode = Mode::kNone;
-						Log("slide fim");
+						Log("slide end");
 						return;
 					}
 					{
-						V2 hv = h * Perks::SlideSpeedMult();  // Frost Surfer: no gelo, o slide anda x2 (sem mudar o momentum guardado)
+						V2 hv = h * Perks::SlideSpeedMult();  // Frost Surfer: on ice the slide moves x2 (without changing the stored momentum)
 						if (iceBlend > 0.f) {
-							const float cap = s.slideMaxSpeed * s.perkFrostSlideCapMult;  // teto: 2x a velocidade base do slide
+							const float cap = s.slideMaxSpeed * s.perkFrostSlideCapMult;  // cap: 2x the base slide speed
 							if (hv.Len() > cap) {
 								hv = hv.Norm() * cap;
 							}
@@ -1257,7 +1257,7 @@ namespace DM::Movement
 					}
 					const V2 van{ vanilla.x, vanilla.y };
 					if (st.sinceDashEnd < s.dashAnimLockTime && st.dashDir.Len() > 0.5f) {
-						// animação do dash ainda tocando: usa a força dela, mas na direção exata do dash
+						// dash animation still playing: use its strength, but in the exact dash direction
 						const float speed = std::max(std::max(0.f, st.hVel.Len() - s.groundMomentumDecay * dt), van.Len());
 						st.hVel = st.dashDir * speed;
 						out = { st.hVel.x, st.hVel.y, vanilla.z };
@@ -1286,7 +1286,7 @@ namespace DM::Movement
 					st.airTime += dt;
 					if (grounded) {
 						if (st.vz > 0.f && st.airTime < 0.2f) {
-							// ainda decolando (o Havok leva alguns passos para sair do chão)
+							// still taking off (Havok takes a few steps to leave the ground)
 							out = { st.hVel.x, st.hVel.y, st.vz };
 							break;
 						}
@@ -1299,15 +1299,15 @@ namespace DM::Movement
 					if (st.haveLastCmd) {
 						const V2 last{ st.lastCmd.x, st.lastCmd.y };
 						if (last.Len() > 1.f && act.Len() < 0.5f * last.Len()) {
-							h = act;  // bateu numa parede
+							h = act;  // hit a wall
 						}
 						if (st.lastCmd.z > 0.5f && actual.z < 0.1f * st.lastCmd.z) {
-							st.vz = std::min(st.vz, 0.f);  // bateu a cabeça
+							st.vz = std::min(st.vz, 0.f);  // hit the ceiling
 						}
 					}
 					st.vz = std::max(st.vz - s.airGravity * dt, -60.f);
 
-					// controle aéreo: dá para virar, mas só acelera até airBaseSpeed
+					// air control: can turn, but only accelerates up to airBaseSpeed
 					const float before = h.Len();
 					if (const V2 dir = InputDir(player); dir.Len() > 0.f) {
 						h = h + dir * (s.airControlAccel * dt);
@@ -1325,7 +1325,7 @@ namespace DM::Movement
 			}
 
 			if (stuck || gapPull) {
-				out.z = std::min(out.z, -StickPull(probeNear ? probeDist : -1.f, dt));  // puxa de volta ao chão
+				out.z = std::min(out.z, -StickPull(probeNear ? probeDist : -1.f, dt));  // pull back to the ground
 			}
 			Store(ctrl->outVelocity, out);
 			g_diagWritten = out;
@@ -1335,9 +1335,9 @@ namespace DM::Movement
 		}
 
 		// ---------- hooks ----------
-		// O Skyrim não usa hkpCharacterState::Update (slot 06): o bhkCharacterController chama
-		// direto a física de cada estado no slot 08 (SimulateStatePhysics(bhkCharacterController*)),
-		// que calcula ctrl->outVelocity. Chamamos o original e depois sobrescrevemos outVelocity.
+		// Skyrim doesn't use hkpCharacterState::Update (slot 06): bhkCharacterController calls
+		// each state's physics directly in slot 08 (SimulateStatePhysics(bhkCharacterController*)),
+		// which computes ctrl->outVelocity. We call the original and then overwrite outVelocity.
 		template <Kind K>
 		struct StateUpdateHook
 		{
@@ -1348,17 +1348,17 @@ namespace DM::Movement
 				DiagTick();
 				auto player = RE::PlayerCharacter::GetSingleton();
 				if (!player || !a_ctrl || player->GetCharController() != a_ctrl) {
-					return;  // não é o jogador
+					return;  // not the player
 				}
 				const Mode before = g_state.mode;
 				OnStateUpdate(K, player, a_ctrl);
 				const Mode after = g_state.mode;
 				if (before != Mode::kSlide && after == Mode::kSlide) {
-					// slide vindo do dash: corta a animação do dash para o slide entrar na hora
-					// e força o agachado (o jogo recusa durante sprint/dodge); feito na thread principal, com novas tentativas
+					// slide coming from a dash: cut the dash animation so the slide kicks in immediately
+					// and force sneak (the game refuses during sprint/dodge); done on the main thread, with retries
 					const bool fromDash = before == Mode::kDash || g_state.sinceDashEnd < GetSettings().dashAnimLockTime;
 					g_slideEnforceReq = fromDash ? 2 : 1;
-					Log(std::format("[diag] slide começou (do dash={})", fromDash));
+					Log(std::format("[diag] slide started (from dash={})", fromDash));
 					SendAnimEvent(GetSettings().slideStartEvent);
 					SetSlideFlag(true);
 				} else if (before == Mode::kSlide && after != Mode::kSlide) {
@@ -1366,7 +1366,7 @@ namespace DM::Movement
 					SetSlideFlag(false);
 				}
 				{
-					// animação do dash aéreo: marca = airDashAnimValue enquanto dura (e ainda no ar)
+					// air dash animation: flag = airDashAnimValue while it lasts (and still in the air)
 					const auto& s = GetSettings();
 					const auto  now = std::chrono::steady_clock::now();
 					const bool  newAirDash = after == Mode::kDash && before != Mode::kDash && g_state.dashStartedInAir &&
@@ -1375,7 +1375,7 @@ namespace DM::Movement
 						g_airDashAnimOn = true;
 						g_airDashAnimUntil = now + std::chrono::milliseconds(static_cast<int>(s.airDashAnimTime * 1000.f));
 						SetAnimFlag(s.airDashAnimValue);
-						Log("[diag] dash aereo: animacao de mergulho");
+						Log("[diag] air dash: dive animation");
 					} else if (g_airDashAnimOn && (now >= g_airDashAnimUntil || K == Kind::kOnGround || after == Mode::kSlide)) {
 						g_airDashAnimOn = false;
 						if (after != Mode::kSlide) {
@@ -1386,7 +1386,7 @@ namespace DM::Movement
 				g_chargesPublic = GetSettings().maxCharges > 0 ? g_state.charges : -1.f;
 				g_modePublic = static_cast<int>(after);
 				{
-					// direção para onde o modelo deve olhar (só visual, aplicado no Update do jogador)
+					// direction the model should face (visual only, applied in the player's Update)
 					V2   face{};
 					const auto& s = GetSettings();
 					if (after == Mode::kDash || (after == Mode::kGroundCarry && g_state.sinceDashEnd < s.dashAnimLockTime)) {
@@ -1397,7 +1397,7 @@ namespace DM::Movement
 					g_faceX = face.x;
 					g_faceY = face.y;
 				}
-				// a marca de slide foi ligada antecipadamente no aperto do Ctrl: se o slide não começou, desliga
+				// the slide flag was set early on the Ctrl press: if the slide didn't start, clear it
 				if (g_slidePreset.load() && !g_pendingCrouch.load()) {
 					g_slidePreset = false;
 					if (after != Mode::kSlide) {
@@ -1426,7 +1426,7 @@ namespace DM::Movement
 			PlayerUpdateHook::func = vtbl.write_vfunc(0xAD, PlayerUpdateHook::thunk);
 			UpdateAnimationHook::func = vtbl.write_vfunc(0x7D, UpdateAnimationHook::thunk);
 		}
-		SKSE::log::info("Hooks de física instalados.");
+		SKSE::log::info("Physics hooks installed.");
 	}
 
 	void QueueDash() { g_pendingDash = true; }
@@ -1436,7 +1436,7 @@ namespace DM::Movement
 	void Reset()
 	{
 		g_resetRequested = true;
-		SetSlideFlag(false);  // um save salvo no meio do slide não deixa a animação presa
+		SetSlideFlag(false);  // a save made mid-slide doesn't leave the animation stuck
 	}
 	float GetCharges() { return g_chargesPublic.load(); }
 	int   GetMaxCharges() { return MaxCharges(); }
@@ -1451,11 +1451,11 @@ namespace DM::Movement
 		a_player->AsActorState()->actorState1.sprinting = 0;
 		a_player->GetPlayerRuntimeData().playerFlags.isSprinting = false;
 		if (auto controls = RE::PlayerControls::GetSingleton(); controls && controls->sprintHandler) {
-			controls->sprintHandler->SetHeldStateActive(false);  // segurar a tecla não religa o sprint
+			controls->sprintHandler->SetHeldStateActive(false);  // holding the key doesn't turn sprint back on
 		}
 		a_player->NotifyAnimationGraph("SprintStop"sv);
 		a_player->UpdateSprinting();
-		Log("sprint cortado para o slide");
+		Log("sprint cut for the slide");
 	}
 
 	void MarkSprintSlide() { g_sprintSlide = true; }
@@ -1463,8 +1463,8 @@ namespace DM::Movement
 
 	void PreSlideFlag()
 	{
-		// Thread principal, antes do jogo alternar o agachar: se o slide provavelmente vai começar,
-		// liga a marca do OAR já agora, para a animação de agachar nem chegar a tocar.
+		// Main thread, before the game toggles sneak: if the slide is likely to start,
+		// set the OAR flag right away so the sneak animation never gets to play.
 		const auto& s = GetSettings();
 		const int   av = s.slideActorValue;
 		if (!s.enabled || av < 0 || av >= static_cast<int>(RE::ActorValue::kTotal)) {
