@@ -132,6 +132,10 @@ namespace DM::Movement
 		std::atomic<bool> g_pendingCrouch{ false };
 		std::atomic<bool> g_pendingJump{ false };
 		std::atomic<bool> g_crouchHeld{ false };
+		// parkour (SkyParkour): escalou segurando agachar para frente -> slide na velocidade máxima
+		std::atomic<bool>  g_parkourEnded{ false };
+		std::atomic<float> g_climbX{ 0.f };
+		std::atomic<float> g_climbY{ 1.f };
 		std::atomic<bool> g_resetRequested{ false };
 		std::atomic<int>  g_fxEvents{ 0 };  // Fx::Event acumulados para a thread principal
 
@@ -149,6 +153,36 @@ namespace DM::Movement
 				v = std::max(v, a_distGame * RE::bhkWorld::GetWorldScale() / a_dt * 0.5f);
 			}
 			return std::min(v, 30.f);
+		}
+
+		void Log(std::string_view a_msg);
+
+		// Lê a variável de behavior do SkyParkour (ou outra configurada) para saber quando uma escalada termina.
+		void WatchParkour(RE::PlayerCharacter* a_player)
+		{
+			const auto& s = GetSettings();
+			static bool was = false;
+			if (!s.parkourSlideEnabled || s.parkourVariable.empty()) {
+				was = false;
+				return;
+			}
+			const RE::BSFixedString var(s.parkourVariable.c_str());
+			bool on = false;
+			if (bool b = false; a_player->GetGraphVariableBool(var, b)) {
+				on = b;
+			} else if (int i = 0; a_player->GetGraphVariableInt(var, i)) {
+				on = i != 0;
+			}
+			if (on && !was) {
+				const float yaw = a_player->data.angle.z;
+				g_climbX = std::sin(yaw);
+				g_climbY = std::cos(yaw);
+				Log("[parkour] escalada começou");
+			} else if (!on && was) {
+				g_parkourEnded = true;
+				Log(std::format("[parkour] escalada terminou (agachar seguro={})", g_crouchHeld.load()));
+			}
+			was = on;
 		}
 
 		void ProbeGround(RE::PlayerCharacter* a_player)
@@ -405,6 +439,7 @@ namespace DM::Movement
 			{
 				func(a_this, a_delta);
 				ProbeGround(a_this);
+				WatchParkour(a_this);
 				if (static_cast<Mode>(g_modePublic.load()) == Mode::kSlide && a_this->AsActorState()->IsSprinting()) {
 					StopSprint(a_this);  // segurar o sprint não interrompe o slide
 				}
@@ -916,7 +951,7 @@ namespace DM::Movement
 				// andando normal também gruda (desde que não tenha pulado agora e não esteja subindo)
 				// (sem checar vz: em terreno irregular a lombada joga o personagem para cima)
 				// subindo (escada, rampa acima: o jogo manda vz > 0) nunca puxa para baixo andando, senão trava o passo
-				const bool walkStick = s.stickWhileWalking && st.mode == Mode::kNone && st.sinceJump > 0.6f && vanilla.z <= s.stickWalkMaxUpVz;
+				const bool walkStick = s.stickWhileWalking && st.mode == Mode::kNone && st.sinceJump > 0.6f && vanilla.z <= s.stickWalkMaxUpVz && actual.z <= s.stickWalkMaxUpVz;
 				const bool stickMode = walkStick || st.mode == Mode::kSlide || st.mode == Mode::kGroundCarry || (st.mode == Mode::kDash && !st.dashStartedInAir);
 				if (!rawGrounded && s.stickEnabled && a_kind == Kind::kInAir && stickMode && !g_pendingJump.load()) {
 					const bool steepContact = ctrl->surfaceInfo.supportedState.get() != RE::hkpSurfaceInfo::SupportedState::kUnsupported &&
@@ -924,7 +959,9 @@ namespace DM::Movement
 					const bool grace = st.sinceGround < s.stickGraceTime && st.lastGroundAngle < s.stickMaxAngle;
 					stuck = (steepContact || probeNear || grace) && st.stickBlock <= 0.f;
 				}
-				if (rawGrounded && s.stickEnabled && stickMode && !g_pendingJump.load() && probeNear && probeDist > s.stickGapMin) {
+				// andando: o "vão" só puxa descendo (degraus e quinas de escada enganam a sonda na subida)
+				const bool gapAllowed = st.mode != Mode::kNone || actual.z < -0.5f;
+				if (rawGrounded && s.stickEnabled && stickMode && gapAllowed && !g_pendingJump.load() && probeNear && probeDist > s.stickGapMin) {
 					gapPull = true;
 				}
 				// segurança: se 'grudado' mas sem cair de verdade (preso numa quina, flutuando), solta por um tempo
@@ -982,6 +1019,22 @@ namespace DM::Movement
 
 			// ---- inputs pendentes ----
 			const bool jumpPressed = g_pendingJump.exchange(false);
+
+			// fim de escalada segurando agachar para a frente do que foi escalado: slide na velocidade máxima
+			if (g_parkourEnded.exchange(false) && s.parkourSlideEnabled && g_crouchHeld.load() && st.mode != Mode::kSlide) {
+				const V2 climb{ g_climbX.load(), g_climbY.load() };
+				V2       dir = InputDir(player);
+				if (dir.Len() < 0.1f) {
+					dir = climb;  // sem direção apertada: segue em frente
+				}
+				const float dot = dir.Dot(climb);
+				if (dot >= s.parkourSlideMinDot) {
+					StartSlide(s.slideMaxSpeed, dir);
+					Log(std::format("[parkour] slide após escalada (dot={:.2f})", dot));
+				} else {
+					Log(std::format("[parkour] escalada terminou, direção não é para frente (dot={:.2f})", dot));
+				}
+			}
 
 			if (g_pendingDash.exchange(false)) {
 				const bool ok = TryStartDash(player, ctrl, grounded);

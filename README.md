@@ -16,11 +16,13 @@ Built on CommonLibSSE-NG. Tested on Skyrim Anniversary Edition 1.6.1170.
 | **Slide-jump** | Jump while sliding | Jumps carrying the slide's speed. |
 | **Double jump** | Jump in the air | Extra jump that turns you toward the direction you're pressing. Costs 1 charge. |
 | **Slide-hop** | Land holding crouch | Landing fast while crouched goes straight into a slide. |
+| **Climb-slide** | Hold crouch toward the ledge as a climb ends | With [SkyParkour](https://www.nexusmods.com/skyrimspecialedition/mods/132292) installed, finishing a climb or vault while holding crouch and moving forward launches a slide at full speed. |
 
 - **Stamina charges:** 3 charges by default, each refills in 2.5 s, shown as pips on the HUD.
 - **Ground magnetism:** keeps you on the ground while sliding or dashing over bumps and down slopes, and while walking on flat ground or downhill.
 - **Particle trails:** dashes leave a trail; slides leave a grey trail.
 - No dashing while crouched or sliding.
+- Sliding unarmed with fists raised lowers the fists for the slide and raises them again afterwards.
 
 ### Perk tree
 
@@ -44,6 +46,7 @@ Buffs don't stack. Triggering one again refreshes its duration.
 - [Custom Skills Framework](https://www.nexusmods.com/skyrimspecialedition/mods/41780) (for the perk tree)
 
 Optional:
+- [SkyParkour v3](https://www.nexusmods.com/skyrimspecialedition/mods/132292) for climb-slides. SkyParkour's own crouch slide and landing roll are turned off automatically, because they clash with this mod's slide. Set `DisableSkyParkourSlide = false` to keep them.
 - [Open Animation Replacer](https://www.nexusmods.com/skyrimspecialedition/mods/92109), if you want to add your own slide or air-dash animations. During a slide the plugin sets the player's `Variable10` actor value to 1, and during an air dash it sets it to 2. Use it as an OAR condition.
 - A dodge behavior mod, if you want dash animations. Put its animation events in `DashEventForward`, `DashEventBack`, `DashEventLeft` and `DashEventRight` in the INI.
 
@@ -53,7 +56,7 @@ Optional:
 2. **In Skyrim's Controls menu, move "Run" off Shift** (to Caps Lock, for example). Otherwise Shift will also toggle walk/run.
 3. Launch the game through SKSE.
 
-Everything can be tuned in `SKSE/Plugins/DeadlockMovement.ini`. Each key is commented. Set `DebugLog = true` to write a detailed log to `Documents/My Games/Skyrim Special Edition/SKSE/DeadlockMovement.log`.
+Everything can be tuned in `SKSE/Plugins/DeadlockMovement.ini`. Each key is commented. Any `SKSE/Plugins/DeadlockMovement_*.ini` file is read after it and overrides only the keys it contains, so patches can change a few settings without replacing your INI. Set `DebugLog = true` to write a detailed log to `Documents/My Games/Skyrim Special Edition/SKSE/DeadlockMovement.log`.
 
 ## Building from source
 

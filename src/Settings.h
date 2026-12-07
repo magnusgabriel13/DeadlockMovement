@@ -133,6 +133,10 @@ namespace DM
 		float       airDashAnimValue = 2.f;  // valor do mesmo actor value durante o dash aéreo (animação de mergulho no OAR); 0 = desligado
 		float       airDashAnimTime = 0.45f; // por quanto tempo (s) a animação do dash aéreo fica, se ainda no ar
 		float       slideAnimHoldTime = 0.75f;  // s após o início do slide em que a pose é congelada (antes do "levantar" da animação); 0 = sem
+		bool        disableSkyParkourSlide = true;         // desliga o slide/rolamento próprio do SkyParkour (brigam com o nosso)
+		bool        parkourSlideEnabled = true;            // fim de escalada (SkyParkour) segurando agachar para frente vira slide
+		float       parkourSlideMinDot = 0.3f;             // quão 'para frente' a direção apertada precisa ser (cos do ângulo)
+		std::string parkourVariable = "SkyParkourOngoing";  // variável de behavior que fica ligada durante a escalada
 		bool        slideSheatheFists = true;   // desarmado com punhos levantados: guarda os punhos no slide
 		bool        slideRedrawFists = true;    // ...e levanta de novo quando o slide termina
 		int         slideActorValue = 77;  // índice do actor value que vira 1 durante o slide (77 = Variable10) para condições do OAR; -1 = desligado

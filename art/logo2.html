@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;width:1300px;height:372px;overflow:hidden;background:#050806}
+  svg{display:block}
+</style></head>
+<body>
+<svg id="s" width="1300" height="372" viewBox="0 0 1300 372" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1a12"/>
+      <stop offset="0.35" stop-color="#1f5a36"/>
+      <stop offset="0.6" stop-color="#2f8a4d"/>
+      <stop offset="1" stop-color="#0d2a19"/>
+    </linearGradient>
+    <radialGradient id="haze" cx="55%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#7cff9a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7cff9a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#173b2a"/><stop offset="1" stop-color="#0c2118"/>
+    </linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10291f"/><stop offset="1" stop-color="#08140f"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#050a08"/><stop offset="0.6" stop-color="#0a1712"/><stop offset="1" stop-color="#040806"/>
+    </linearGradient>
+    <linearGradient id="vign" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000" stop-opacity="0.55"/>
+      <stop offset="0.25" stop-color="#000" stop-opacity="0.1"/>
+      <stop offset="0.75" stop-color="#000" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+    </linearGradient>
+    <!-- textura gasta nas letras -->
+    <filter id="worn" x="-5%" y="-20%" width="110%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.5" xChannelSelector="R" yChannelSelector="G" result="d"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.22" numOctaves="3" seed="11" result="spots"/>
+      <feColorMatrix in="spots" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -14 10.6" result="holes"/>
+      <feComposite in="d" in2="holes" operator="in" result="w"/>
+      <feDropShadow in="w" dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity="0.85"/>
+    </filter>
+    <filter id="wornLight" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.5" xChannelSelector="R" yChannelSelector="G" result="d"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="17" result="spots"/>
+      <feColorMatrix in="spots" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -16 12.6" result="holes"/>
+      <feComposite in="d" in2="holes" operator="in" result="w"/>
+      <feDropShadow in="w" dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity="0.85"/>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="5"/>
+      <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.18 0"/>
+    </filter>
+    <filter id="fog" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.004 0.03" numOctaves="3" seed="2"/>
+      <feColorMatrix values="0 0 0 0 0.45  0 0 0 0 0.85  0 0 0 0 0.55  0 0 0 0.9 -0.45"/>
+    </filter>
+    <filter id="blur2"><feGaussianBlur stdDeviation="1.6"/></filter>
+  </defs>
+
+  <rect width="1300" height="372" fill="url(#sky)"/>
+  <rect width="1300" height="372" fill="url(#haze)"/>
+  <g id="farCity" filter="url(#blur2)"></g>
+  <rect width="1300" height="372" filter="url(#fog)" opacity="0.6"/>
+  <g id="midCity"></g>
+  <g id="nearCity"></g>
+  <rect width="1300" height="372" fill="url(#vign)"/>
+  <rect width="1300" height="372" fill="#000" opacity="0.18"/>
+
+  <!-- emblema: anel de 8 divisões com um dragão original (estilo tribal) -->
+  <g id="emblem" transform="translate(150 168)" filter="url(#wornLight)">
+    <g fill="none" stroke="#ece4cf">
+      <circle r="76" stroke-width="13" stroke-dasharray="51.7 8" transform="rotate(-18.4)"/>
+      <circle r="62" stroke-width="2.5"/>
+    </g>
+    <!-- dragão nórdico de perfil (desenho próprio, no estilo do Skyrim) -->
+    <g transform="translate(-9 4) scale(1.12)">
+    <g fill="#ece4cf">
+      <!-- cabeça olhando para a esquerda, mandíbula aberta, chifres para trás -->
+      <path d="M-6,-40 L-20,-44 L-40,-40 L-30,-36 L-42,-30 L-24,-30 L-14,-26 L-4,-28 Z"/>
+      <path d="M-8,-41 L2,-56 L-2,-44 Z M-3,-38 L12,-50 L4,-36 Z"/>
+      <!-- pescoço curvando para a direita e corpo em S -->
+      <path d="M-6,-30 C6,-26 14,-18 12,-6 C10,6 -6,8 -10,18 C-14,28 -6,36 6,36 L4,28 C0,28 -4,24 -2,20 C2,12 20,8 22,-6 C24,-22 10,-34 -4,-36 Z"/>
+      <!-- asa (para cima e para a direita) com dedos -->
+      <path d="M10,-14 L18,-40 L36,-54 L32,-42 L48,-46 L40,-32 L56,-30 L44,-20 L58,-12 L40,-8 L48,2 L28,-2 L20,2 Z"/>
+      <!-- patas -->
+      <path d="M2,6 L-10,8 L-16,14 L-8,12 L-4,16 Z M14,10 L18,22 L12,26 L22,24 L22,14 Z"/>
+      <!-- espinhos das costas -->
+      <path d="M8,-28 L16,-34 L13,-25 Z M18,-18 L28,-20 L20,-13 Z M-12,14 L-22,12 L-14,20 Z M-12,28 L-22,32 L-10,33 Z"/>
+    </g>
+    <!-- cauda enrolando por baixo -->
+    <path d="M6,36 C24,36 36,26 38,12 C40,2 32,-2 26,4" fill="none" stroke="#ece4cf" stroke-width="5" stroke-linecap="round"/>
+    <path d="M26,4 L18,2 L28,-6 L30,8 Z" fill="#ece4cf"/>
+    <!-- olho -->
+    <path d="M-16,-40 L-12,-38 L-16,-37 Z" fill="#0b1a12"/>
+    </g>
+  </g>
+  <!-- título -->
+  <g filter="url(#worn)" fill="#ece4cf" stroke="#ece4cf" stroke-width="3" stroke-linejoin="round" font-family="'Sitka Banner Semibold','Sitka Banner','Palatino Linotype',serif" font-weight="700">
+    <text x="262" y="198" font-size="150" letter-spacing="4" textLength="930" lengthAdjust="spacingAndGlyphs">DEADLOCK</text>
+    <text x="266" y="282" font-size="74" letter-spacing="10" textLength="560" lengthAdjust="spacingAndGlyphs">MOVEMENT</text>
+  </g>
+  <g filter="url(#worn)" fill="#ece4cf">
+    <rect x="846" y="257" width="36" height="4"/>
+    <text x="1190" y="276" text-anchor="end" font-family="'Sitka Banner Semibold','Sitka Banner',serif" font-weight="700" font-size="38" letter-spacing="8">FOR SKYRIM</text>
+  </g>
+  <rect width="1300" height="372" filter="url(#grain)"/>
+
+<script>
+  // gera os prédios (três camadas) com janelas acesas
+  let seed = 42; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent){ const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+  function layer(id, fill, minH, maxH, minW, maxW, winColor, winAlpha, spires){
+    const g = document.getElementById(id); let x = -20;
+    while (x < 1320){
+      const w = minW + rnd() * (maxW - minW), h = minH + rnd() * (maxH - minH), top = 372 - h;
+      el('rect', { x, y: top, width: w, height: h, fill }, g);
+      if (rnd() < spires){ // topo escalonado / torre
+        const w2 = w * (0.35 + rnd() * 0.3), h2 = 20 + rnd() * 50;
+        el('rect', { x: x + (w - w2) / 2, y: top - h2, width: w2, height: h2, fill }, g);
+        if (rnd() < 0.6) el('polygon', { points: `${x + w/2 - 3},${top - h2} ${x + w/2},${top - h2 - 30 - rnd()*40} ${x + w/2 + 3},${top - h2}`, fill }, g);
+      }
+      if (winColor){
+        for (let wy = top + 10; wy < 372 - 8; wy += 11)
+          for (let wx = x + 6; wx < x + w - 6; wx += 9)
+            if (rnd() < 0.22) el('rect', { x: wx, y: wy, width: 4, height: 5, fill: winColor, opacity: (winAlpha * (0.4 + rnd() * 0.6)).toFixed(2) }, g);
+      }
+      x += w + rnd() * 6;
+    }
+  }
+  layer('farCity', 'url(#far)', 150, 300, 40, 90, '#b8ffcb', 0.5, 0.5);
+  layer('midCity', 'url(#mid)', 90, 230, 50, 120, '#d9ffb0', 0.55, 0.45);
+  layer('nearCity', 'url(#near)', 40, 120, 80, 160, '#ffe9a8', 0.35, 0.2);
+</script>
+</svg>
+</body></html>

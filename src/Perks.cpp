@@ -69,6 +69,27 @@ namespace DM::Perks
 				ok ? "ok" : "FALHOU (Custom Skills Framework está ativo?)");
 		}
 
+		// SkyParkour tem slide/rolamento próprios no agachar, que brigam com os nossos.
+		// Desliga pela função Papyrus dele (a mesma que o MCM usa), alguns segundos depois de carregar.
+		float g_spTimer{ -1.f };
+		int   g_spCalls{ 0 };
+
+		void DisableSkyParkourSlide()
+		{
+			auto dh = RE::TESDataHandler::GetSingleton();
+			if (!dh || !dh->LookupModByName("SkyParkour.esp")) {
+				return;
+			}
+			auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			if (!vm) {
+				return;
+			}
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+			auto args = RE::MakeFunctionArguments(false);
+			const bool ok = vm->DispatchStaticCall("SkyParkourPapyrus", "SetEnableCrouchSlide", args, callback);
+			SKSE::log::info("[compat] SkyParkour: desligando o slide/rolamento próprio dele -> {}", ok ? "ok" : "falhou");
+		}
+
 		struct CastSink : RE::BSTEventSink<RE::TESSpellCastEvent>
 		{
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESSpellCastEvent* a_event, RE::BSTEventSource<RE::TESSpellCastEvent>*) override
@@ -335,6 +356,8 @@ namespace DM::Perks
 		}
 		g_kineticTimer = 0.f;
 		g_advJumps = 0;
+		g_spTimer = GetSettings().disableSkyParkourSlide ? 0.f : -1.f;
+		g_spCalls = 0;
 		Poll(player, true);
 	}
 
@@ -344,6 +367,16 @@ namespace DM::Perks
 			return;
 		}
 		const auto& s = GetSettings();
+		if (g_spTimer >= 0.f) {
+			g_spTimer += a_delta;
+			// duas vezes (2 s e 8 s): o script do MCM dele pode religar ao carregar o save
+			if ((g_spCalls == 0 && g_spTimer > 2.f) || (g_spCalls == 1 && g_spTimer > 8.f)) {
+				DisableSkyParkourSlide();
+				if (++g_spCalls >= 2) {
+					g_spTimer = -1.f;
+				}
+			}
+		}
 		g_pollTimer -= a_delta;
 		if (g_pollTimer <= 0.f) {
 			g_pollTimer = 0.5f;

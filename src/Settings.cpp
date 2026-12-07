@@ -115,9 +115,31 @@ namespace DM
 
 	void Settings::Load(const std::filesystem::path& a_path)
 	{
-		const auto ini = Parse(a_path);
+		auto ini = Parse(a_path);
 		if (ini.empty()) {
 			SKSE::log::warn("INI não encontrado ou vazio ({}); usando valores padrão.", a_path.string());
+		}
+		// Patches: DeadlockMovement_*.ini na mesma pasta sobrescrevem só as chaves que trazem (ordem alfabética)
+		{
+			std::vector<std::filesystem::path> patches;
+			std::error_code                    ec;
+			const auto                         stem = Lower(a_path.stem().string()) + "_";
+			for (const auto& e : std::filesystem::directory_iterator(a_path.parent_path(), ec)) {
+				const auto name = Lower(e.path().filename().string());
+				if (e.is_regular_file() && name.starts_with(stem) && e.path().extension() == ".ini") {
+					patches.push_back(e.path());
+				}
+			}
+			std::ranges::sort(patches);
+			for (const auto& p : patches) {
+				const auto over = Parse(p);
+				for (const auto& [k, v] : over) {
+					ini[k] = v;
+				}
+				SKSE::log::info("INI de patch aplicado: {} ({} chaves)", p.filename().string(), over.size());
+			}
+		}
+		if (ini.empty()) {
 			return;
 		}
 
@@ -227,6 +249,10 @@ namespace DM
 		DM_GET("Animations", airJumpEvent);
 		DM_GET("Animations", dashCancelEvent);
 		DM_GET("Animations", slideActorValue);
+		DM_GET("Slide", disableSkyParkourSlide);
+		DM_GET("Slide", parkourSlideEnabled);
+		DM_GET("Slide", parkourSlideMinDot);
+		DM_GET("Slide", parkourVariable);
 		DM_GET("Animations", slideSheatheFists);
 		DM_GET("Animations", slideRedrawFists);
 		DM_GET("Animations", slideAnimHoldTime);
