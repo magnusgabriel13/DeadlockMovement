@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
 	DeadlockMovement
-	VERSION 1.0.0
+	VERSION 0.1.0
 	DESCRIPTION "Movimentacao estilo Deadlock para Skyrim SE/AE"
 	LANGUAGES CXX
 )
