@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Exit-9B/CustomSkills/main/docs/schema/CustomSkill.json",
+  "version": 1,
+  "skydome": {
+    "model": "DLC01/Interface/INTVampirePerkSkydome.nif",
+    "cameraRightPoint": 2
+  },
+  "showMenu": "DeadlockMovement.esp|804",
+  "debugReload": "DeadlockMovement.esp|805",
+  "perkPoints": null,
+  "skills": [
+    {
+      "id": "deadlockmovement",
+      "name": "Deadlock Movement",
+      "description": "Perks de movimento: estamina, pulo avançado e dash.",
+      "level": "DeadlockMovement.esp|800",
+      "ratio": "DeadlockMovement.esp|801",
+      "legendary": "DeadlockMovement.esp|802",
+      "color": null,
+      "showLevelup": "DeadlockMovement.esp|803",
+      "experienceFormula": { "useMult": 1.0, "useOffset": 0.0, "improveMult": 1.0, "improveOffset": 0.0, "enableXPPerRank": false },
+      "nodes": [
+        { "id": "extra", "perk": "DeadlockMovement.esp|830", "x": 2, "y": 0, "links": [ "kinetic", "mastery1", "arcane" ] },
+        { "id": "kinetic", "perk": "DeadlockMovement.esp|831", "x": 1, "y": 1.5 },
+        { "id": "mastery1", "perk": "DeadlockMovement.esp|832", "x": 2, "y": 1.5, "links": [ "mastery2" ] },
+        { "id": "arcane", "perk": "DeadlockMovement.esp|833", "x": 3, "y": 1.5, "links": [ "frostsurfer" ] },
+        { "id": "frostsurfer", "perk": "DeadlockMovement.esp|835", "x": 3, "y": 3 },
+        { "id": "mastery2", "perk": "DeadlockMovement.esp|834", "x": 2, "y": 3 }
+      ]
+    }
+  ]
+}
